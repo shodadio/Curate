@@ -145,6 +145,17 @@ test('a refused request explains itself and lands where the reader will see it',
   assert.match(withEdition.kind === 'error' ? withEdition.message : '', /HTTP 500/);
 });
 
+// A 5xx that carries no reason of Curator's came from the host in front of it, which is what an
+// instance starting or rolling out answers. The reader has to be told to try again, not a code.
+test('a 5xx from the host is worded as the server being unavailable, not as a refusal', () => {
+  const hostDown = digestOutcome(503, {}, true);
+  assert.equal(hostDown.kind === 'error' && hostDown.surface, 'toast');
+  const message = hostDown.kind === 'error' ? hostDown.message : '';
+  assert.match(message, /unavailable right now \(HTTP 503\)/);
+  assert.match(message, /try again/);
+  assert.doesNotMatch(message, /could not build the digest/);
+});
+
 test('a request that never answered is not worded as a refusal', () => {
   const slow = digestTransportFailure(true);
   assert.match(slow.message, /did not answer in time/);

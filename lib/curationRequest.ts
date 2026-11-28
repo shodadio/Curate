@@ -220,7 +220,11 @@ export function digestOutcome<T>(status: number, data: any, hadEdition: boolean)
   if (status < 200 || status >= 300) {
     const message = data?.error
       ? `Curator could not build the digest: ${String(data.error).slice(0, 200)}`
-      : `Curator’s server returned HTTP ${status}.`;
+      // A 5xx with no reason in it did not come from Curator: a host answers that way while an
+      // instance starts or rolls out. The reader can act on that; a bare status code, not.
+      : status >= 500
+        ? `Curator’s server is unavailable right now (HTTP ${status}). It may be starting up — try again in a moment.`
+        : `Curator’s server returned HTTP ${status}.`;
     return { kind: 'error', message, surface: hadEdition ? 'toast' : 'card' };
   }
   if (Array.isArray(data?.digest) && data.digest.length > 0) {
