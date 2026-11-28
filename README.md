@@ -37,6 +37,7 @@
   - [`POST /api/article-texts`](#post-apiarticle-texts)
   - [`POST /api/article-authors`](#post-apiarticle-authors)
   - [`POST /api/check-feed`](#post-apicheck-feed)
+  - [`POST /api/resolve-feed`](#post-apiresolve-feed)
   - [`POST /api/discover-sources`](#post-apidiscover-sources)
   - [`POST /api/parse-opml`](#post-apiparse-opml)
   - [`POST /api/test-provider`](#post-apitest-provider)
@@ -96,6 +97,7 @@ Modern digital reading is burdened by infinite feeds, engagement algorithms, and
 - **Search Authors & Outlets**: Enter the name of any publication, thinker, or newsletter (e.g., *Stratechery*, *Marginal Revolution*, *Dan Luu*).
 - **RSS Availability Check**: Powered by Google Search grounding to detect whether the site provides native RSS/Atom feeds, Substack endpoints, or WordPress feeds.
 - **Two Ways Out to the Web**: a grounded Google Search for readers who add their own Gemini key, and — for a deployment that owns one — an Apify token that searches through Apify's Google Search actor when no key answers, so the search still reaches the open web rather than a fixed list. Either way the results are publications, and each is probed for a real feed before it is offered.
+- **Add by Site Address**: paste a publication's own address in **Add Source** and Curator finds its feed for you — the links the page advertises first, then the conventional feed paths, including those below a section address like `/blog`. A feed address is still used exactly as given.
 - **Automatic Feed Synthesis**: For publications without native feeds, Curator extracts article links and generates a clean, parsable RSS 2.0 XML endpoint via `/api/generated-feed`.
 
 ### 5. Outbound SSRF Hardening & Network Security
@@ -313,7 +315,7 @@ Fills in a writer's name for pieces whose feed carried none, which is what the b
 ---
 
 ### `POST /api/check-feed`
-Proves a feed URL works before it is added to the watch list, using the same outbound filter and parser as curation.
+Proves a feed address works, using the same outbound filter and parser as curation.
 
 **Request Body:**
 ```json
@@ -321,6 +323,15 @@ Proves a feed URL works before it is added to the watch list, using the same out
 ```
 
 **Response:** `{ "ok": true, "itemCount": 25, "title": "Marginal Revolution" }`, or `{ "ok": false, "error": "…" }` with a readable reason. A bad address is a normal answer here, so both cases return `200`.
+
+---
+
+### `POST /api/resolve-feed`
+Takes the address a reader has in hand — the publication's page or its feed — and answers the feed behind it. This is what the Add Source form submits. It uses the same investigation source discovery runs: the address itself when that is already a feed, then the feeds the page advertises, then the conventional feed paths **relative to the address that answered**, so a site that redirects to `www.` or `https.` is probed where it landed and `https://example.com/blog` is probed at `/blog/feed` as well as at the origin. The feed found is read once before the answer, so a page that leads to an empty or unreadable feed is reported rather than added.
+
+**Request Body:** `{ "url": "https://example.com" }` — a bare domain is completed with `https://`.
+
+**Response:** `{ "ok": true, "feedUrl": "https://example.com/feed", "itemCount": 25 }`, or `{ "ok": false, "error": "…" }`. Both return `200`, because a page without a feed is a normal answer.
 
 ---
 

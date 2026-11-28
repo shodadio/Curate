@@ -70,6 +70,7 @@ import {
 import { DEFAULT_FEEDS } from './defaultFeeds';
 import { explainFeedFailure } from '../lib/feedHealth';
 import { dedupeSources, normalizeFeedUrl } from '../lib/sourceDedupe';
+import { ensureHttpProtocol } from '../lib/feedDiscovery';
 import {
   SPEECH_VOICE_AUTO,
   SPEECH_VOICE_JAMIE_DEFAULT,
@@ -1267,6 +1268,7 @@ export default function App() {
   const [newSourceFolder, setNewSourceFolder] = useState<string>('General');
   const [newSourceFolderCustom, setNewSourceFolderCustom] = useState(false);
   const [newSourceValidating, setNewSourceValidating] = useState(false);
+
   const [newSourceSuggestion, setNewSourceSuggestion] = useState<string | null>(null);
   const [newSourceSuggestionReason, setNewSourceSuggestionReason] = useState<string | null>(null);
   const [newSourceSuggesting, setNewSourceSuggesting] = useState(false);
@@ -2652,7 +2654,11 @@ export default function App() {
     e.preventDefault();
     if (newSourceValidating) return;
     const trimmedTitle = newSourceTitle.trim();
-    const trimmedUrl = newSourceUrl.trim();
+    // A reader usually has the publication's address rather than its feed's, so a bare domain
+    // is completed here and the server is asked for the feed either way: it answers the address
+    // itself when that is a feed, and otherwise the feed that page publishes. Everything below
+    // judges the address Curator proved, not the one that was typed.
+    const trimmedUrl = ensureHttpProtocol(newSourceUrl);
     // Novalidate on the form means iOS Safari, which shows no native message for a bad
     // type="url" value, still reaches this handler and gets the inline error below.
     if (!trimmedTitle) {
@@ -2661,46 +2667,47 @@ export default function App() {
     }
     setNewSourceTitleError(null);
     if (!trimmedUrl) {
-      setNewSourceUrlError('A feed URL is required — it is where Curator fetches new stories.');
-      return;
-    }
-    // A feed already in the library would show every story twice, under two names.
-    if (sources.some(source => normalizeFeedUrl(source.feedUrl) === normalizeFeedUrl(trimmedUrl))) {
-      setNewSourceUrlError('That feed is already in your sources.');
+      setNewSourceUrlError('A website or feed address is required — it is where Curator fetches new stories.');
       return;
     }
     if (!/^https?:\/\/(localhost(:\d+)?|127\.0\.0\.1(:\d+)?|\S+\.\S+)/i.test(trimmedUrl)) {
-      setNewSourceUrlError(`"${trimmedUrl}" does not look like a valid feed URL. Start with http:// or https:// and include a domain, e.g. https://example.com/feed.xml.`);
+      setNewSourceUrlError(`"${trimmedUrl}" does not look like a web address. Try https://example.com or https://example.com/feed.xml.`);
       return;
     }
     setNewSourceUrlError(null);
-    // A source is only "active" once Curator has actually read it: a URL that returns 404,
-    // a login page or an HTML article used to be added and then quietly fail in every digest.
+    // A source is only "active" once Curator has actually read its feed: a page with no feed,
+    // a 404 or a login page used to be added and then quietly fail in every digest.
     const validationController = new AbortController();
     addSourceValidationAbortRef.current = validationController;
     setNewSourceValidating(true);
+    let provenFeedUrl = trimmedUrl;
     let feedItemCount = 0;
     try {
-      const check = await fetch('/api/check-feed', {
+      const lookup = await fetch('/api/resolve-feed', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ feedUrl: trimmedUrl }),
+        body: JSON.stringify({ url: trimmedUrl }),
         signal: validationController.signal,
       });
-      const checkData = await check.json().catch(() => ({}));
+      const found = await lookup.json().catch(() => ({}));
       if (validationController.signal.aborted) return;
-      if (!check.ok || !checkData?.ok) {
+      if (!lookup.ok || !found?.ok || typeof found.feedUrl !== 'string') {
         setNewSourceUrlError(
-          checkData?.error
-            ? `Curator could not read that feed: ${String(checkData.error)}.`
-            : 'Curator could not read that feed. Check the address serves RSS or Atom.'
+          'No RSS or Atom feed was found at that address. Try the feed\u2019s own link, e.g. https://example.com/feed.xml.'
         );
         return;
       }
-      feedItemCount = Number(checkData.itemCount) || 0;
+      provenFeedUrl = found.feedUrl;
+      feedItemCount = Number(found.itemCount) || 0;
+      // The address found is the one that lands in the library, so it is the one a duplicate is
+      // judged against: the page address a reader typed never matches a feed.
+      if (sources.some(source => normalizeFeedUrl(source.feedUrl) === normalizeFeedUrl(provenFeedUrl))) {
+        setNewSourceUrlError('That feed is already in your sources.');
+        return;
+      }
     } catch {
       if (!validationController.signal.aborted) {
-        setNewSourceUrlError('Could not reach the server to check that feed. Try again in a moment.');
+        setNewSourceUrlError('Could not reach the server to look up that address. Try again in a moment.');
       }
       return;
     } finally {
@@ -2718,7 +2725,7 @@ export default function App() {
     const newSrc: SourceItem = {
       id: 'src_' + Date.now(),
       title: trimmedTitle,
-      feedUrl: trimmedUrl,
+      feedUrl: provenFeedUrl,
       folder: chosenFolder,
       categories: [chosenFolder],
       status: 'active'
@@ -2731,7 +2738,11 @@ export default function App() {
     setNewSourceTitleError(null);
     setNewSourceUrlError(null);
     closeAddSourceModal();
-    showToast(`Feed added · ${feedItemCount} recent ${feedItemCount === 1 ? 'story' : 'stories'} found`);
+    showToast(
+      normalizeFeedUrl(provenFeedUrl) === normalizeFeedUrl(trimmedUrl)
+        ? `Feed added · ${feedItemCount} recent ${feedItemCount === 1 ? 'story' : 'stories'} found`
+        : `Feed added · found ${formatFeedUrlForDisplay(provenFeedUrl)} · ${feedItemCount} recent ${feedItemCount === 1 ? 'story' : 'stories'} found`
+    );
   };
 
   const toggleSourceCategory = (sourceId: string, category: string) => {
@@ -8063,12 +8074,12 @@ Search for writers, publications, or topics. Curator checks whether each result 
                 )}
               </div>
               <div>
-                <label htmlFor="new-source-url" className="block text-xs font-medium text-[#6f675c] mb-1">RSS / Atom Feed URL</label>
+                <label htmlFor="new-source-url" className="block text-xs font-medium text-[#6f675c] mb-1">Website or feed URL</label>
                 <input
                   id="new-source-url"
                   type="url"
                   required
-                  placeholder="https://example.com/feed.xml"
+                  placeholder="https://example.com or https://example.com/feed.xml"
                   value={newSourceUrl}
                   onChange={e => { setNewSourceUrl(e.target.value); setNewSourceUrlError(null); }}
                   aria-invalid={newSourceUrlError ? true : undefined}
@@ -8076,6 +8087,9 @@ Search for writers, publications, or topics. Curator checks whether each result 
                 />
                 {newSourceUrlError && (
                   <p role="alert" className="text-xs text-[#1c1a17] mt-1">{newSourceUrlError}</p>
+                )}
+                {!newSourceUrlError && (
+                  <p className="text-xs text-[#6f675c] mt-1">Paste a site address and Curator will find its feed.</p>
                 )}
                 {newSourceSuggesting && !newSourceSuggestion && (
                   <p className="text-xs text-[#6f675c] mt-1" role="status">Suggesting a folder…</p>
@@ -8161,7 +8175,7 @@ Search for writers, publications, or topics. Curator checks whether each result 
                   disabled={newSourceValidating}
                   className="px-4 py-2 text-xs font-medium rounded-xl bg-[#1c1a17] text-[#f6f1e7] font-semibold hover:bg-[#3a352d] transition disabled:opacity-50"
                 >
-                  {newSourceValidating ? 'Checking feed…' : 'Add Source'}
+                  {newSourceValidating ? 'Finding feed…' : 'Add Source'}
                 </button>
               </div>
             </form>

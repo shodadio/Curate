@@ -41,6 +41,7 @@ import { deduplicateFeedArticles } from './lib/feedDeduplication';
 import { findVideoEmbed, videoEmbedFromUrl, type VideoEmbed } from './lib/videoEmbed';
 import { apifyCandidatesFromDataset, apifySearchInput, apifySearchUrl } from './lib/apifySearch';
 import { normalizeModelCatalog } from './lib/modelCatalog';
+import { commonFeedPathCandidates, ensureHttpProtocol, extractAlternateFeedsFromHtml } from './lib/feedDiscovery';
 
 dotenv.config();
 
@@ -2596,40 +2597,6 @@ CURATION RULES:
     }
   };
 
-  const extractAlternateFeedsFromHtml = (html: string, baseUrl: string): string[] => {
-    const found: string[] = [];
-    const linkRegex = /<link\b[^>]*>/gi;
-    let m: RegExpExecArray | null;
-    while ((m = linkRegex.exec(html)) !== null) {
-      const tag = m[0];
-      const rel = tag.match(/\brel\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
-      const relVal = (rel?.[1] ?? rel?.[2] ?? '').toLowerCase();
-      if (!relVal.includes('alternate')) continue;
-
-      const type = tag.match(/\btype\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
-      const typeVal = (type?.[1] ?? type?.[2] ?? '').toLowerCase();
-      if (
-        !typeVal.includes('rss') &&
-        !typeVal.includes('atom') &&
-        !typeVal.includes('feed+json') &&
-        !typeVal.includes('xml')
-      ) {
-        continue;
-      }
-
-      const href = tag.match(/\bhref\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
-      const hrefVal = (href?.[1] ?? href?.[2] ?? '').trim();
-      if (!hrefVal) continue;
-      try {
-        const resolved = new URL(hrefVal, baseUrl).toString();
-        if (!found.includes(resolved)) found.push(resolved);
-      } catch {
-        // ignore invalid href
-      }
-    }
-    return found;
-  };
-
   const extractHtmlArticleCandidates = (html: string, baseUrl: string): Array<{ title: string; url: string }> => {
     const results: Array<{ title: string; url: string }> = [];
     const seenUrls = new Set<string>();
@@ -2774,11 +2741,12 @@ CURATION RULES:
       }
     }
 
-    // 3. Probe common feed endpoints at origin
+    // 3. Probe the conventional feed paths, relative to the page that actually answered. A
+    // site that redirects to www. or https. keeps its feed where it landed, and a section
+    // address publishes below that section (/blog/feed), which an origin-only guess missed.
+    const pageUrl = htmlRes?.url || normalizedSiteUrl;
     try {
-      const origin = new URL(normalizedSiteUrl).origin;
-      const commonPaths = ['/feed', '/rss', '/feed.xml', '/rss.xml', '/atom.xml', '/index.xml'];
-      const probeResults = await Promise.all(commonPaths.map(p => probeFeedUrl(origin + p)));
+      const probeResults = await Promise.all(commonFeedPathCandidates(pageUrl).map(p => probeFeedUrl(p)));
       const foundStandard = probeResults.find(Boolean);
       if (foundStandard) {
         return {
@@ -2859,6 +2827,35 @@ CURATION RULES:
         : 'No native feed found and no structured article links were detected on this page.',
     };
   };
+
+  // The Add Source form takes the address a reader has in hand, which is usually the
+  // publication's page rather than its feed. Source discovery already answers exactly this
+  // question — the address itself when it is a feed, the feeds the page advertises, then the
+  // conventional paths — so the form asks it here instead of repeating the ladder. The feed
+  // found is read once before the answer, so the form never adds an address that carries no
+  // stories. A page with no feed is a plain answer, not an error: nothing is added.
+  app.post('/api/resolve-feed', rateLimit('resolve-feed', 12), async (req, res) => {
+    const requested = ensureHttpProtocol(String(req.body?.url || '').slice(0, 2000));
+    if (!requested) {
+      res.status(400).json({ ok: false, error: 'No address given' });
+      return;
+    }
+    try {
+      const investigation = await investigateSourceForRss({ title: '', siteUrl: requested });
+      if (investigation.rssStatus !== 'native' || !investigation.feedUrl) {
+        res.json({ ok: false, error: 'No RSS or Atom feed was found at that address' });
+        return;
+      }
+      const proof = await readFeedForImport(investigation.feedUrl);
+      if (!proof.ok) {
+        res.json({ ok: false, error: proof.error || 'That feed carried no readable stories' });
+        return;
+      }
+      res.json({ ok: true, feedUrl: investigation.feedUrl, itemCount: proof.itemCount });
+    } catch (error: any) {
+      res.status(200).json({ ok: false, error: error?.message || 'That address could not be read' });
+    }
+  });
 
   // Curator's own publication directory, used when no search key is available. Each entry names the
   // subjects it covers so a query can be matched against it: the old list answered every search with
