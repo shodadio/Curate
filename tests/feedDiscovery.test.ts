@@ -2,9 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  applePodcastFeedUrl,
   commonFeedPathCandidates,
   ensureHttpProtocol,
   extractAlternateFeedsFromHtml,
+  podcastSeriesName,
+  samePodcastName,
 } from '../lib/feedDiscovery.ts';
 
 test('a bare domain is completed with https and a full address is left alone', () => {
@@ -13,6 +16,89 @@ test('a bare domain is completed with https and a full address is left alone', (
   assert.equal(ensureHttpProtocol('http://example.com/feed'), 'http://example.com/feed');
   assert.equal(ensureHttpProtocol('HTTPS://example.com/feed'), 'HTTPS://example.com/feed');
   assert.equal(ensureHttpProtocol(''), '');
+});
+
+test('a podcast page is read for the show it names', () => {
+  const page = '<html><head><script type="application/ld+json">' +
+    JSON.stringify({ '@context': 'https://schema.org', '@type': 'PodcastSeries', name: 'Dwarkesh Podcast' }) +
+    '</script></head><body></body></html>';
+  assert.equal(podcastSeriesName(page), 'Dwarkesh Podcast');
+});
+
+test('the show is found inside a graph and among a list of types', () => {
+  const graph = '<script type="application/ld+json">' +
+    JSON.stringify({
+      '@context': 'https://schema.org',
+      '@graph': [
+        { '@type': 'WebSite', name: 'A platform' },
+        { '@type': ['CreativeWork', 'PodcastSeries'], name: '  The Long View  ' },
+      ],
+    }) +
+    '</script>';
+  assert.equal(podcastSeriesName(graph), 'The Long View');
+});
+
+test('a page that names no podcast series, or is broken, names no show', () => {
+  assert.equal(podcastSeriesName('<html><head><title>A blog</title></head></html>'), null);
+  assert.equal(podcastSeriesName('<script type="application/ld+json">{not json</script>'), null);
+  assert.equal(podcastSeriesName('<script type="application/ld+json">{"@type":"PodcastSeries"}</script>'), null);
+});
+
+const applePage = (records: unknown) =>
+  `<html><head></head><body><script type="application/json" id="serialized-server-data">` +
+  JSON.stringify(records) +
+  '</script></body></html>';
+
+const APPLE_SHOW = 'https://podcasts.apple.com/us/podcast/dwarkesh-podcast/id1516093381';
+
+test('an Apple Podcasts page names the feed of the show its address points at', () => {
+  const page = applePage({
+    data: [
+      { shelf: [{ adamId: '777', title: 'Another show', feedUrl: 'https://example.com/another.rss' }] },
+      { showOffer: { adamId: '1516093381', feedUrl: 'https://example.com/dwarkesh.rss' } },
+    ],
+  });
+  assert.equal(applePodcastFeedUrl(page, APPLE_SHOW), 'https://example.com/dwarkesh.rss');
+});
+
+test('a related show in the same data is never taken for the one asked for', () => {
+  const page = applePage({ related: [{ adamId: '777', feedUrl: 'https://example.com/another.rss' }] });
+  assert.equal(applePodcastFeedUrl(page, APPLE_SHOW), null);
+});
+
+test('an Apple page without an id, without data, or with broken data yields nothing', () => {
+  const page = applePage({ show: { adamId: '1516093381', feedUrl: 'https://example.com/dwarkesh.rss' } });
+  assert.equal(applePodcastFeedUrl(page, 'https://podcasts.apple.com/us/podcast/dwarkesh-podcast'), null);
+  assert.equal(applePodcastFeedUrl('<html></html>', APPLE_SHOW), null);
+  assert.equal(
+    applePodcastFeedUrl('<script type="application/json">{not json</script>', APPLE_SHOW),
+    null,
+  );
+  assert.equal(applePodcastFeedUrl(page, 'not an address'), null);
+});
+
+test("only the show's Apple id counts, not another id beside the same feed", () => {
+  const page = applePage({ show: { id: '1516093381', feedUrl: 'https://example.com/dwarkesh.rss' } });
+  assert.equal(applePodcastFeedUrl(page, APPLE_SHOW), null);
+});
+
+test('the feed named by the page has to look like an address', () => {
+  const page = applePage({ show: { adamId: '1516093381', feedUrl: 'javascript:alert(1)' } });
+  assert.equal(applePodcastFeedUrl(page, APPLE_SHOW), null);
+});
+
+test('a show is matched to its directory entry by more than spacing and case', () => {
+  assert.ok(samePodcastName('Dwarkesh Podcast', 'Dwarkesh Podcast'));
+  assert.ok(samePodcastName('the long view', 'The Long View'));
+  assert.ok(samePodcastName('Dwarkesh Podcast', 'Dwarkesh  podcast!'));
+  assert.ok(samePodcastName('Hard Fork', 'Hard-fork'));
+});
+
+test('a different show on the same subject is not taken for the one asked for', () => {
+  assert.ok(!samePodcastName('Dwarkesh Podcast', 'Dwarkesh Podcast Extra'));
+  assert.ok(!samePodcastName('The Long View', 'Long View Politics'));
+  assert.ok(!samePodcastName('Hard Fork', ''));
+  assert.ok(!samePodcastName('', 'Hard Fork'));
 });
 
 test('a site address is probed at the conventional paths', () => {

@@ -41,7 +41,7 @@ import { deduplicateFeedArticles } from './lib/feedDeduplication';
 import { findVideoEmbed, videoEmbedFromUrl, type VideoEmbed } from './lib/videoEmbed';
 import { apifyCandidatesFromDataset, apifySearchInput, apifySearchUrl } from './lib/apifySearch';
 import { normalizeModelCatalog } from './lib/modelCatalog';
-import { commonFeedPathCandidates, ensureHttpProtocol, extractAlternateFeedsFromHtml } from './lib/feedDiscovery';
+import { applePodcastFeedUrl, commonFeedPathCandidates, ensureHttpProtocol, extractAlternateFeedsFromHtml, podcastSeriesName, samePodcastName } from './lib/feedDiscovery';
 
 dotenv.config();
 
@@ -2670,6 +2670,31 @@ CURATION RULES:
       };
     }
 
+    // A podcast page names its show but has no feed to offer: the platforms publish episodes,
+    // not RSS. The name is enough to ask the podcast directory, and whatever feed it names is
+    // probed like any other address, so a guess that is wrong cannot add a feed with no stories.
+    const findPodcastFeed = async (showName: string): Promise<string | null> => {
+      try {
+        usageDelta({ outboundRequests: 1 });
+        const searchUrl = new URL('https://itunes.apple.com/search');
+        searchUrl.searchParams.set('term', showName);
+        searchUrl.searchParams.set('entity', 'podcast');
+        searchUrl.searchParams.set('limit', '8');
+        const page = await fetchPublicPage(searchUrl.toString(), 4000);
+        if (!page.ok || !page.text) return null;
+        const results = JSON.parse(page.text)?.results;
+        if (!Array.isArray(results)) return null;
+        const match = results.find((entry: any) =>
+          typeof entry?.feedUrl === 'string' &&
+          entry.feedUrl &&
+          samePodcastName(showName, String(entry.collectionName || entry.trackName || ''))
+        );
+        return match ? String(match.feedUrl) : null;
+      } catch {
+        return null;
+      }
+    };
+
     const probeFeedUrl = async (urlToTest: string) => {
       try {
         const res = await fetchPageWithTimeout(urlToTest, 3500);
@@ -2763,7 +2788,31 @@ CURATION RULES:
       // ignore
     }
 
-    // 4. Evaluate whether an RSS feed can be generated from the HTML page
+    // 4. A podcast platform publishes episodes, not RSS, so the page offers no feed — but it does
+    // name the show. An Apple Podcasts page carries the show's own feed address in its data, and a
+    // page that names itself a series can be asked of the podcast directory by name. Either feed
+    // is probed like any other address, so a wrong answer cannot add a source with no stories.
+    if (htmlRes?.ok) {
+      const pageDataFeed = applePodcastFeedUrl(htmlRes.text, htmlRes.url);
+      const showName = pageDataFeed ? '' : (podcastSeriesName(htmlRes.text) || '');
+      const podcastFeed = pageDataFeed || (showName ? await findPodcastFeed(showName) : null);
+      const verified = podcastFeed ? await probeFeedUrl(podcastFeed) : null;
+      if (verified) {
+        return {
+          ...baseOutput,
+          rssStatus: 'native' as const,
+          canGenerateRss: false,
+          feedUrl: verified.feedUrl,
+          feedFormat: verified.format,
+          sampleTitles: verified.sampleTitles,
+          investigationNote: showName
+            ? `Native ${verified.format} feed found in the podcast directory for “${showName}”.`
+            : `Native ${verified.format} feed named in the page's own podcast data.`,
+        };
+      }
+    }
+
+    // 5. Evaluate whether an RSS feed can be generated from the HTML page
     if (!htmlRes) {
       return {
         ...baseOutput,
