@@ -12,9 +12,9 @@ export class BlockedUrlError extends Error {}
 
 // Byte-accurate cap for responses read as UTF-8 strings. A chunk can straddle the
 // ceiling, and a character can span several bytes, so both the raw chunk and the
-// decoded text must be measured before anything is appended. Returns null once the
-// ceiling is reached: the caller then destroys the response rather than parsing a
-// truncated page.
+// decoded text must be measured before anything is appended. Returns the accumulated
+// text with as much of the chunk as fits; null when the ceiling is already reached or
+// no whole character fits, so the caller can reject an oversized response.
 export function appendWithinByteLimit(current: string, chunk: string, limit: number = MAX_PAGE_BYTES): string | null {
   const budget = limit - Buffer.byteLength(current, 'utf8');
   if (budget <= 0) return null;
@@ -29,7 +29,7 @@ export function appendWithinByteLimit(current: string, chunk: string, limit: num
     kept += character;
     bytes += size;
   }
-  return kept;
+  return kept ? current + kept : null;
 }
 
 const BLOCKED_HOSTNAMES = new Set(['localhost', 'metadata.google.internal']);
