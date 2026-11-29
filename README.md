@@ -355,7 +355,7 @@ Feeds the reader already follows are left out, by host, so a search never offers
 }
 ```
 
-**Response:** `{ "results": [...], "aiAssisted": false, "discoveryVia": "directory", "webSearchQueries": [], "groundingLinks": [] }`. `discoveryVia` is `gemini`, `apify` or `directory`. Each result carries `title`, `siteUrl`, `folder`, `summary`, `feedUrl`, `feedFormat`, `rssStatus` (`native`, `generatable` or `none`), `sampleTitles` and an `investigationNote`.
+**Response:** `{ "results": [...], "aiAssisted": false, "discoveryVia": "directory", "webSearchQueries": [], "groundingLinks": [] }`. `discoveryVia` is `gemini`, `apify` or `directory`. Each result carries `title`, `siteUrl`, `folder`, `summary`, `feedUrl`, `feedFormat`, `rssStatus` (`native`, `generatable`, `blocked`, `unavailable` or `unreachable`), `sampleTitles` and an `investigationNote`.
 
 ---
 
