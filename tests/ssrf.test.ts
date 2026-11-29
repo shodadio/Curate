@@ -4,6 +4,8 @@ import dns from 'node:dns';
 
 import {
   BlockedUrlError,
+  MAX_PAGE_BYTES,
+  appendWithinByteLimit,
   assertPublicHttpUrl,
   createGuardedLookup,
   guardedLookup,
@@ -11,6 +13,27 @@ import {
   isBlockedIpv4,
   isBlockedIpv6,
 } from '../lib/ssrf.ts';
+
+test('the page download cap is the documented two megabytes', () => {
+  assert.equal(MAX_PAGE_BYTES, 2 * 1024 * 1024);
+});
+
+test('appendWithinByteLimit appends while chunks fit, and truncates a chunk that crosses the cap', () => {
+  const limit = 8;
+  assert.equal(appendWithinByteLimit('abcd', 'efgh', limit), 'abcdefgh');
+  assert.equal(appendWithinByteLimit('abcdefgh', 'more', limit), null);
+  assert.equal(appendWithinByteLimit('abcdef', 'ghij', limit), 'abcdefgh');
+  // A chunk entirely past the ceiling must not be appended either.
+  assert.equal(appendWithinByteLimit('', 'x'.repeat(9), limit), 'xxxxxxxx');
+});
+
+test('appendWithinByteLimit counts bytes, not characters, and never cuts a character in half', () => {
+  const limit = 5;
+  // "é" is two UTF-8 bytes, so three of them fit and the fourth does not.
+  assert.equal(appendWithinByteLimit('', 'ééé', limit), 'éé');
+  assert.equal(appendWithinByteLimit('é', 'ééé', limit), 'éé');
+  assert.equal(appendWithinByteLimit('éé', 'éé', limit), null);
+});
 
 test('isBlockedIpv4 blocks every non-public range the app promises to refuse', () => {
   const blocked = [
