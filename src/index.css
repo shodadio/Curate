@@ -421,6 +421,11 @@ body {
   background-color: color-mix(in srgb, var(--reader-negative) 12%, transparent);
 }
 
+/* Reader votes are ink marks rather than buttons: at rest they share the muted ink of the
+   other footer actions, and when chosen they take the theme's accent (or its negative). */
+.reader-feedback-on { color: var(--reader-accent); }
+.reader-feedback-on[data-sentiment="less"] { color: var(--reader-negative); }
+
 .reader-play {
   background-color: var(--reader-accent);
   color: var(--reader-bg);

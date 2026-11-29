@@ -3867,13 +3867,13 @@ export default function App() {
           {status ? `\u00A0· ${status}` : ''}
         </p>
 
-        <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-[#ddd2bc] pt-2">
+        <div className="mt-2 flex flex-nowrap items-center gap-x-2 border-t border-[#ddd2bc] pt-2 sm:gap-x-4">
           <button
             type="button"
             onClick={(e) => { e.stopPropagation(); openArticle(item); }}
-            className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-[#1c1a17] transition hover:underline hover:underline-offset-4"
+            className="inline-flex min-h-11 shrink-0 items-center gap-1 text-xs font-semibold text-[#1c1a17] transition hover:underline hover:underline-offset-4 sm:gap-1.5 sm:text-sm"
           >
-            Read in Curator <ArrowRight className="h-4 w-4" />
+            Read in Curator <ArrowRight className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
           </button>
           <a
             href={webUrlHref(item.url) || '#'}
@@ -3885,7 +3885,7 @@ export default function App() {
               setReadArticleIds(prev => (prev.includes(item.id) ? prev : [...prev, item.id]));
               showToast('Opening original');
             }}
-            className="inline-flex min-h-11 items-center gap-1.5 text-xs font-medium text-[#6f675c] transition hover:text-[#1c1a17]"
+            className="inline-flex min-h-11 shrink-0 items-center gap-1 text-xs font-medium text-[#6f675c] transition hover:text-[#1c1a17] sm:gap-1.5"
             aria-label={`Read original on ${item.source}`}
           >
             Original <ExternalLink className="h-3.5 w-3.5" />
@@ -3893,7 +3893,7 @@ export default function App() {
           <button
             type="button"
             onClick={(e) => { e.stopPropagation(); handleSave(item); }}
-            className={`inline-flex min-h-11 items-center gap-1.5 text-xs font-medium transition hover:text-[#1c1a17] ${
+            className={`inline-flex min-h-11 shrink-0 items-center gap-1 text-xs font-medium transition hover:text-[#1c1a17] sm:gap-1.5 ${
               isSaved ? 'text-[#1c1a17]' : 'text-[#6f675c]'
             }`}
             title={isSaved ? 'Remove from saved' : 'Save for later'}
@@ -3903,7 +3903,7 @@ export default function App() {
             <Bookmark className={`h-3.5 w-3.5 ${isSaved ? 'fill-[#1c1a17]' : ''}`} />
             {isSaved ? 'Saved' : 'Save'}
           </button>
-          <div className="ml-auto">
+          <div className="ml-auto flex shrink-0 items-center border-l border-[#ddd2bc] pl-1">
             <FeedbackActions
               isMore={actions.isVotedMore}
               isLess={actions.isVotedLess}
@@ -5236,7 +5236,7 @@ export default function App() {
                 <ExternalLink className="w-4 h-4" />
               </a>
 
-              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2 border-t border-[var(--reader-line)] pt-3">
                 <FeedbackActions
                   tone="reader"
                   isMore={signals.moreIds?.includes(selectedArticle.id) || false}
@@ -5702,13 +5702,13 @@ export default function App() {
                       {leadStatus ? `\u00A0· ${leadStatus}` : ''}
                     </p>
 
-                    <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-[#ddd2bc] pt-2">
+                    <div className="mt-3 flex flex-nowrap items-center gap-x-2 border-t border-[#ddd2bc] pt-2 sm:gap-x-4">
                       <button
                         type="button"
                         onClick={() => openArticle(leadStory)}
-                        className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-[#1c1a17] transition hover:underline hover:underline-offset-4"
+                        className="inline-flex min-h-11 shrink-0 items-center gap-1 text-xs font-semibold text-[#1c1a17] transition hover:underline hover:underline-offset-4 sm:gap-1.5 sm:text-sm"
                       >
-                        Read in Curator <ArrowRight className="h-4 w-4" />
+                        Read in Curator <ArrowRight className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                       </button>
                       <a
                         href={webUrlHref(leadStory.url) || '#'}
@@ -5719,7 +5719,7 @@ export default function App() {
                           setReadArticleIds(prev => (prev.includes(leadStory.id) ? prev : [...prev, leadStory.id]));
                           showToast('Opening original');
                         }}
-                        className="inline-flex min-h-11 items-center gap-1.5 text-xs font-medium text-[#6f675c] transition hover:text-[#1c1a17]"
+                        className="inline-flex min-h-11 shrink-0 items-center gap-1 text-xs font-medium text-[#6f675c] transition hover:text-[#1c1a17] sm:gap-1.5"
                         aria-label={`Read original on ${leadStory.source}`}
                       >
                         Original <ExternalLink className="h-3.5 w-3.5" />
@@ -5728,14 +5728,14 @@ export default function App() {
                         type="button"
                         onClick={() => handleSave(leadStory)}
                         aria-pressed={leadSaved}
-                        className={`inline-flex min-h-11 items-center gap-1.5 text-xs font-medium transition ${
-                          leadSaved ? 'text-[#1c1a17]' : 'text-[#6f675c] hover:text-[#1c1a17]'
+                        className={`inline-flex min-h-11 shrink-0 items-center gap-1 text-xs font-medium transition hover:text-[#1c1a17] sm:gap-1.5 ${
+                          leadSaved ? 'text-[#1c1a17]' : 'text-[#6f675c]'
                         }`}
                       >
                         <Bookmark className={`h-3.5 w-3.5 ${leadSaved ? 'fill-[#1c1a17]' : ''}`} />
                         {leadSaved ? 'Saved' : 'Save'}
                       </button>
-                      <div className="ml-auto">
+                      <div className="ml-auto flex shrink-0 items-center border-l border-[#ddd2bc] pl-1">
                         <FeedbackActions
                           isMore={leadActions.isVotedMore}
                           isLess={leadActions.isVotedLess}
@@ -5788,11 +5788,11 @@ export default function App() {
                             {status ? `\u00A0· ${status}` : ''}
                           </p>
 
-                          <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
+                          <div className="mt-1 flex flex-nowrap items-center gap-x-2 sm:gap-x-4">
                             <button
                               type="button"
                               onClick={() => openArticle(item)}
-                              className="inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-[#1c1a17] transition hover:underline hover:underline-offset-4"
+                              className="inline-flex min-h-11 shrink-0 items-center gap-1 text-xs font-semibold text-[#1c1a17] transition hover:underline hover:underline-offset-4"
                             >
                               Read in Curator <ArrowRight className="h-3.5 w-3.5" />
                             </button>
@@ -5805,7 +5805,7 @@ export default function App() {
                                 setReadArticleIds(prev => (prev.includes(item.id) ? prev : [...prev, item.id]));
                                 showToast('Opening original');
                               }}
-                              className="inline-flex min-h-11 items-center gap-1 text-xs text-[#6f675c] transition hover:text-[#1c1a17]"
+                              className="inline-flex min-h-11 shrink-0 items-center gap-1 text-xs text-[#6f675c] transition hover:text-[#1c1a17]"
                               aria-label={`Read original on ${item.source}`}
                             >
                               Original <ExternalLink className="h-3 w-3" />
@@ -5814,14 +5814,14 @@ export default function App() {
                               type="button"
                               onClick={() => handleSave(item)}
                               aria-pressed={isSaved}
-                              className={`inline-flex min-h-11 items-center gap-1 text-xs transition ${
-                                isSaved ? 'text-[#1c1a17]' : 'text-[#6f675c] hover:text-[#1c1a17]'
+                              className={`inline-flex min-h-11 shrink-0 items-center gap-1 text-xs transition hover:text-[#1c1a17] ${
+                                isSaved ? 'text-[#1c1a17]' : 'text-[#6f675c]'
                               }`}
                             >
                               <Bookmark className={`h-3 w-3 ${isSaved ? 'fill-[#1c1a17]' : ''}`} />
                               {isSaved ? 'Saved' : 'Save'}
                             </button>
-                            <div className="ml-auto">
+                            <div className="ml-auto flex shrink-0 items-center border-l border-[#ddd2bc] pl-1">
                               <FeedbackActions
                                 isMore={actions.isVotedMore}
                                 isLess={actions.isVotedLess}
