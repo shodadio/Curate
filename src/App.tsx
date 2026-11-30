@@ -4168,7 +4168,7 @@ export default function App() {
     if (linkRefreshProgress) return;
     const queue = savedArticles.filter(articleNeedsBodyRefresh);
     if (queue.length === 0) {
-      showToast('Every saved piece already carries its links');
+      showToast('Every saved piece already has its full text');
       return;
     }
     setLinkRefreshProgress({ done: 0, total: queue.length });
@@ -4179,8 +4179,8 @@ export default function App() {
     // A stop lands either between batches (the loop breaks) or inside one (the aborted request
     // throws), so both paths report the same thing: what was written before the stop.
     const reportStop = () => showToast(upgraded > 0
-      ? `Stopped — citations added to ${upgraded} saved ${upgraded === 1 ? 'piece' : 'pieces'}`
-      : 'Stopped adding citations');
+      ? `Stopped — refreshed the full text of ${upgraded} saved ${upgraded === 1 ? 'piece' : 'pieces'}`
+      : 'Stopped refreshing saved pieces');
     try {
       for (let start = 0; start < queue.length; start += ARTICLE_BODY_BATCH) {
         if (controller.signal.aborted) break;
@@ -4214,13 +4214,13 @@ export default function App() {
       } else if (!completed) {
         showToast('The queue was only partly refreshed — try again in a moment');
       } else if (upgraded === 0) {
-        showToast('No citations could be added just now');
+        showToast('No saved pieces could be refreshed just now');
       } else {
-        showToast(`Added citations to ${upgraded} saved ${upgraded === 1 ? 'piece' : 'pieces'}`);
+        showToast(`Refreshed the full text of ${upgraded} saved ${upgraded === 1 ? 'piece' : 'pieces'}`);
       }
     } catch {
       if (controller.signal.aborted) reportStop();
-      else showToast('Could not reach the server to add citations');
+      else showToast('Could not reach the server to refresh saved pieces');
     } finally {
       linkRefreshAbortRef.current = null;
       setLinkRefreshProgress(null);
@@ -6366,7 +6366,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={stopSavedQueueLinks}
-                  aria-label="Stop adding citations"
+                  aria-label="Stop refreshing saved pieces"
                   className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-[#ddd2bc] px-3 text-xs font-medium text-[#3f3a33] transition hover:border-[#1c1a17] hover:text-[#1c1a17]"
                 >
                   <Square className="w-3.5 h-3.5 fill-current" />
@@ -6377,10 +6377,10 @@ export default function App() {
                   type="button"
                   onClick={refreshSavedQueueLinks}
                   className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-[#ddd2bc] px-3 text-xs font-medium text-[#3f3a33] transition hover:border-[#1c1a17] hover:text-[#1c1a17]"
-                  title="Read these saved pieces again so the links they cite work in the reader"
+                  title="Read these saved pieces again so their links, pictures and headings come back"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
-                  <span>Add citations ({staleSavedCount})</span>
+                  <span>Refresh full text ({staleSavedCount})</span>
                 </button>
               ) : null}
             </div>
@@ -6403,14 +6403,14 @@ export default function App() {
               <div>
                 <div className="flex items-center justify-between text-xs text-[#6f675c]">
                   <span aria-live="polite">
-                    Adding citations · {linkRefreshProgress.done} of {linkRefreshProgress.total}
+                    Refreshing full text · {linkRefreshProgress.done} of {linkRefreshProgress.total}
                   </span>
                   <span className="tabular-nums text-[#6f675c]">{linkRefreshPercent}%</span>
                 </div>
                 <div
                   className="mt-2 h-1 overflow-hidden rounded-full bg-[#d8cdb4]"
                   role="progressbar"
-                  aria-label="Adding citations to saved pieces"
+                  aria-label="Refreshing full text for saved pieces"
                   aria-valuemin={0}
                   aria-valuemax={100}
                   aria-valuenow={linkRefreshPercent}

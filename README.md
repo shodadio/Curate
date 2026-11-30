@@ -300,7 +300,7 @@ Re-extracts one article's body on demand. A piece saved before the reader kept i
 ---
 
 ### `POST /api/article-texts`
-Re-extracts several saved pieces in one pass, for the “Add citations” action in Saved. It is the same extractor and 24-hour cache as `POST /api/article-text`, four stories at a time, so a long queue is not a burst of requests to its publishers.
+Re-extracts several saved pieces in one pass, for the “Refresh full text” action in Saved. It is the same extractor and 24-hour cache as `POST /api/article-text`, four stories at a time, so a long queue is not a burst of requests to its publishers.
 
 **Request Body:** `{ "items": [{ "id": "live_abc", "url": "https://example.com/story" }] }` (up to 16 per call)
 
