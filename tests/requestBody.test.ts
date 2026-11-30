@@ -6,7 +6,10 @@ import {
   parseArticleTextBody,
   parseArticleTextsBody,
   parseCheckFeedBody,
+  parseDiscoverSourcesBody,
+  parseResolveFeedBody,
   parseSourceDescriptionsBody,
+  parseSuggestFolderBody,
   parseCurateBody,
   parseFeedStreamBody,
   parseProviderTestBody,
@@ -153,6 +156,32 @@ test('only a vote that names its story and its time is kept', () => {
     { id: 'd', vote: 'dislike', title: 'D', text: 'Body', timestamp: 'later' },
   ]);
   assert.deepEqual(feedback.map(entry => entry.id), ['a']);
+});
+
+test('a folder hint takes a title, an address or both, trimmed', () => {
+  assert.deepEqual(parseSuggestFolderBody({ title: ' New ', feedUrl: ' https://example.com/feed ' }), {
+    title: 'New',
+    feedUrl: 'https://example.com/feed',
+  });
+  assert.deepEqual(parseSuggestFolderBody({ title: 42 }), { title: '', feedUrl: '' });
+});
+
+test('an address to resolve is trimmed and capped before it is probed', () => {
+  assert.deepEqual(parseResolveFeedBody({ url: ' https://example.com ' }), { url: 'https://example.com' });
+  assert.deepEqual(parseResolveFeedBody({}), { url: '' });
+});
+
+test('a discovery request takes its terms, its key and the library it must not repeat', () => {
+  assert.deepEqual(parseDiscoverSourcesBody({
+    query: ' philosophy ',
+    apiKey: ' key ',
+    existing: [' https://a.example/feed ', 7, 'https://b.example/feed'],
+  }), {
+    query: 'philosophy',
+    apiKey: 'key',
+    existing: ['https://a.example/feed', 'https://b.example/feed'],
+  });
+  assert.deepEqual(parseDiscoverSourcesBody({}), { query: '', apiKey: '', existing: [] });
 });
 
 test('a source list is trimmed, capped and refused when it is not a list', () => {

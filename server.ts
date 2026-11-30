@@ -50,9 +50,12 @@ import {
   parseArticleTextsBody,
   parseCheckFeedBody,
   parseCurateBody,
+  parseDiscoverSourcesBody,
   parseFeedStreamBody,
   parseProviderTestBody,
+  parseResolveFeedBody,
   parseSourceDescriptionsBody,
+  parseSuggestFolderBody,
   type FeedSourceCandidate,
 } from './lib/requestBody';
 import {
@@ -1908,8 +1911,7 @@ CURATION RULES:
   // are scored against directory topics, titles and folders. The client prefers an exact
   // library host match first (OPML imports included), so this stays directory-only.
   app.post('/api/suggest-folder', rateLimit('suggest-folder', 60), async (req, res) => {
-    const title = String(req.body?.title || '').slice(0, 200).trim();
-    const feedUrl = String(req.body?.feedUrl || '').slice(0, 2000).trim();
+    const { title, feedUrl } = parseSuggestFolderBody(req.body);
     if (!feedUrl && !title) {
       res.status(400).json({ error: 'A feed URL or title is required' });
       return;
@@ -2461,7 +2463,8 @@ CURATION RULES:
   // found is read once before the answer, so the form never adds an address that carries no
   // stories. A page with no feed is a plain answer, not an error: nothing is added.
   app.post('/api/resolve-feed', rateLimit('resolve-feed', 12), async (req, res) => {
-    const requested = ensureHttpProtocol(String(req.body?.url || '').slice(0, 2000));
+    const { url } = parseResolveFeedBody(req.body);
+    const requested = ensureHttpProtocol(url);
     if (!requested) {
       res.status(400).json({ ok: false, error: 'No address given' });
       return;
@@ -2600,8 +2603,8 @@ CURATION RULES:
     });
 
     try {
-      const { query, apiKey: clientApiKey, existing } = req.body;
-      if (!query || typeof query !== 'string' || !query.trim()) {
+      const { query, apiKey: clientApiKey, existing } = parseDiscoverSourcesBody(req.body);
+      if (!query) {
         return res.status(400).json({ error: 'Search terms are required.' });
       }
 
@@ -2615,13 +2618,12 @@ CURATION RULES:
         }
       };
       const excludedHosts = new Set<string>();
-      for (const feedUrl of Array.isArray(existing) ? existing : []) {
-        if (typeof feedUrl !== 'string' || !feedUrl.trim()) continue;
-        const host = discoveryHostOf(feedUrl.trim());
+      for (const feedUrl of existing) {
+        const host = discoveryHostOf(feedUrl);
         if (host) excludedHosts.add(host);
       }
 
-      const trimmedClientKey = typeof clientApiKey === 'string' ? clientApiKey.trim() : '';
+      const trimmedClientKey = clientApiKey;
 
       // Only a caller-supplied key may spend on discovery: this route is public and every
       // grounded search bills the key it runs on. The operator's key is opt-in via

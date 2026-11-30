@@ -89,6 +89,40 @@ export function parseFeedStreamBody(value: unknown): FeedStreamBody {
   };
 }
 
+export interface SuggestFolderBody {
+  title: string;
+  feedUrl: string;
+}
+
+export function parseSuggestFolderBody(value: unknown): SuggestFolderBody {
+  const body = readBody(value);
+  return { title: readString(body.title, 200), feedUrl: readString(body.feedUrl, 2000) };
+}
+
+export interface ResolveFeedBody {
+  url: string;
+}
+
+export function parseResolveFeedBody(value: unknown): ResolveFeedBody {
+  return { url: readString(readBody(value).url, 2000) };
+}
+
+export interface DiscoverSourcesBody {
+  query: string;
+  apiKey: string;
+  // The reader's library addresses, sent only so a search never offers what is already followed.
+  existing: string[];
+}
+
+export function parseDiscoverSourcesBody(value: unknown): DiscoverSourcesBody {
+  const body = readBody(value);
+  return {
+    query: readString(body.query, 300),
+    apiKey: readString(body.apiKey, 4000),
+    existing: readStringList(body.existing, 500, 2048),
+  };
+}
+
 export interface SourceDescriptionRequest {
   id: string;
   feedUrl: string;
