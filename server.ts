@@ -457,7 +457,17 @@ async function startServer() {
     builtAt: '',
     repo: (process.env.GITHUB_REPOSITORY || '').trim() || DEFAULT_REPO,
   };
-  app.use(express.json({ limit: '25mb' }));
+  // A body is what a route reads before it does any work, so there is one ceiling: five megabytes
+  // holds a whole library or an OPML export of tens of thousands of feeds.
+  app.use(express.json({ limit: '5mb' }));
+  // A body over the ceiling, or one that is not JSON, is refused in JSON like every other
+  // answer from this server, instead of by Express's HTML error page.
+  app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    const tooLarge = err.type === 'entity.too.large';
+    res.status(tooLarge ? 413 : err.status || 400).json({
+      error: tooLarge ? 'That request body is too large.' : 'That request body could not be read.',
+    });
+  });
   // Count the calls the app makes into its own server (the usage route excludes itself)
   app.use('/api', (req, _res, next) => {
     if (!req.path.startsWith('/usage')) usageDelta({ apiCalls: 1 });
