@@ -19,6 +19,8 @@ import { ProviderTestButton } from './components/ProviderTestButton';
 import { ModelField } from './components/ModelField';
 import { FeedbackActions } from './components/FeedbackActions';
 import { DigestEmptyState } from './components/DigestEmptyState';
+import { SavedScreen } from './screens/SavedScreen';
+import type { DigestItem } from './types';
 import { SettingsSection } from './components/SettingsSection';
 import { SourceDescription } from './components/SourceDescription';
 import { SourceFeedLink } from './components/SourceFeedLink';
@@ -201,51 +203,6 @@ interface DiscoveredSource {
   feedFormat: string | null;
   sampleTitles: string[];
   investigationNote: string;
-}
-
-interface DigestItem {
-  id: string;
-  title: string;
-  source: string;
-  // The writer the feed credited; absent when the feed named nobody, and the reader then
-  // credits the publication alone.
-  author?: string;
-  folder: string;
-  categories?: string[];
-  readTime: string;
-  why: string;
-  summary: string;
-  url: string;
-  fullText: string;
-  isOutOfBubble: boolean;
-  bannerImage?: string;
-  // A video the feed or the piece's own page carried, played inside the reader instead of
-  // sending the reader out to the publisher to watch it.
-  video?: VideoEmbed;
-  avatar?: string;
-  publishedAt?: string;
-  // The same moment in milliseconds, so today is decided on the reader's clock, not on the label.
-  publishedAtMs?: number;
-  quote?: string;
-  // The publication's own blurb, carried on the articles a feed returns
-  sourceDescription?: string;
-  // The version of the cleaner that wrote the stored body. A body from an older cleaner is missing
-  // something the reader now draws — a link's address, a picture, a heading — so opening the piece
-  // fetches the page once and rewrites the copy; `bodyCleanerAskedVersion` keeps a page that gave
-  // nothing fuller for from being fetched on every open.
-  bodyCleanerVersion?: number;
-  bodyCleanerAskedVersion?: number;
-  // The feed itself ended by offering the rest of the piece ("Read more", "Read full article").
-  // The cleaner drops that line, so the excerpt alone can look whole; the flag keeps the fact
-  // that the publisher said there is more, and the reader fetches the rest once when it opens.
-  teaser?: boolean;
-  // The page was read and gave up no article: none on it at all, a paywalled preview, or nothing
-  // fuller than the feed's excerpt. The card stops offering a reader view then, and the way to the
-  // piece is the publisher's own link.
-  articleUnavailable?: boolean;
-  // A saved piece from before the reader credited writers asks the server for its byline once;
-  // the stamp keeps a page that names nobody from being asked again on every launch.
-  authorCheckedAt?: number;
 }
 
 interface SourceItem {
@@ -637,7 +594,6 @@ export default function App() {
   const [editions, setEditions] = useState<Edition[]>(() => readEditions(safeGetItem('curator_editions')));
   // Which earlier edition the reader has opened in the folio at the end of the page.
   const [openEditionAt, setOpenEditionAt] = useState<number | null>(null);
-  const [savedQuery, setSavedQuery] = useState<string>('');
   const [storageReport, setStorageReport] = useState<StorageReport | null>(null);
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const restoreInputRef = React.useRef<HTMLInputElement | null>(null);
@@ -4363,19 +4319,6 @@ export default function App() {
     ...digest.filter(d => savedIds.includes(d.id) && !savedArticles.some(s => s.id === d.id)),
     ...feedStreamArticles.filter(a => savedIds.includes(a.id) && !savedArticles.some(s => s.id === a.id))
   ];
-  // A saved queue only stays useful if it can be searched: every word has to appear somewhere
-  // in the piece, so "postgres indexing" narrows rather than widens.
-  const savedVisibleItems = (() => {
-    const terms = savedQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    if (terms.length === 0) return savedDigestItems;
-    return savedDigestItems.filter(item => {
-      const haystack = [item.title, item.source, item.author, item.folder, item.summary]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase();
-      return terms.every(term => haystack.includes(term));
-    });
-  })();
   // Older cached editions can still hold pieces the engine already marked as unreadable. Keep
   // them out of Today immediately, even while a fresh edition is being built or the server is offline.
   const todayDigest = digest.filter(item => !item.articleUnavailable);
@@ -6034,109 +5977,14 @@ export default function App() {
 
         {/* TAB 2: SAVED */}
         {activeTab === 'saved' && (
-          <div className="-mt-6 sm:-mt-8 space-y-6 animate-fade-in">
-            <div className="paper-rule-bottom pb-4 flex items-start justify-between gap-3">
-              <div>
-                <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#6f675c]">Re-reading queue</p>
-                <h2 className="mt-1 font-serif text-[1.6rem] font-semibold leading-tight text-[#1c1a17]">Saved</h2>
-                <p className="mt-1 text-[11px] uppercase tracking-[0.14em] text-[#6f675c]">{savedDigestItems.length} {savedDigestItems.length === 1 ? 'story' : 'stories'} kept</p>
-              </div>
-              {/* A piece saved before the cleaner kept links reads without its citations until it
-                  is refetched. This does that in one pass, for the pieces you never reopen, and
-                  the button becomes the way to stop it while it runs. */}
-              {linkRefreshProgress ? (
-                <button
-                  type="button"
-                  onClick={stopSavedQueueLinks}
-                  aria-label="Stop refreshing saved pieces"
-                  className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-[#ddd2bc] px-3 text-xs font-medium text-[#3f3a33] transition hover:border-[#1c1a17] hover:text-[#1c1a17]"
-                >
-                  <Square className="w-3.5 h-3.5 fill-current" />
-                  <span>Stop</span>
-                </button>
-              ) : staleSavedCount > 0 ? (
-                <button
-                  type="button"
-                  onClick={refreshSavedQueueLinks}
-                  className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-[#ddd2bc] px-3 text-xs font-medium text-[#3f3a33] transition hover:border-[#1c1a17] hover:text-[#1c1a17]"
-                  title="Read these saved pieces again so their links, pictures and headings come back"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  <span>Refresh full text ({staleSavedCount})</span>
-                </button>
-              ) : null}
-            </div>
-
-            {savedDigestItems.length > 0 && (
-              <div className="relative">
-                <Search className="w-4 h-4 text-[#6f675c] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="search"
-                  value={savedQuery}
-                  onChange={e => setSavedQuery(e.target.value)}
-                  placeholder="Search your saved reading"
-                  aria-label="Search saved stories by title, writer, publication, folder or summary"
-                  className="w-full rounded-xl bg-[#f6f1e7] border border-[#ddd2bc] pl-10 pr-3 py-3 text-sm text-[#1c1a17] placeholder:text-[#837b6d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8a5a24]/50 focus:border-[#8a5a24]"
-                />
-              </div>
-            )}
-
-            {linkRefreshProgress && (
-              <div>
-                <div className="flex items-center justify-between text-xs text-[#6f675c]">
-                  <span aria-live="polite">
-                    Refreshing full text · {linkRefreshProgress.done} of {linkRefreshProgress.total}
-                  </span>
-                  <span className="tabular-nums text-[#6f675c]">{linkRefreshPercent}%</span>
-                </div>
-                <div
-                  className="mt-2 h-1 overflow-hidden rounded-full bg-[#d8cdb4]"
-                  role="progressbar"
-                  aria-label="Refreshing full text for saved pieces"
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={linkRefreshPercent}
-                >
-                  <div
-                    className="h-full rounded-full bg-[#1c1a17] transition-all duration-300"
-                    style={{ width: `${linkRefreshPercent}%` }}
-                  />
-                </div>
-              </div>
-            )}
-
-            {savedDigestItems.length === 0 ? (
-              <div className="space-y-2 paper-rule py-16 text-center">
-                <Bookmark className="w-8 h-8 mx-auto text-[#b9ad97] mb-2" />
-                <p className="font-serif text-lg font-semibold text-[#1c1a17]">No saved stories yet</p>
-                <p className="text-xs leading-relaxed text-[#6f675c]">Tap the bookmark icon on any digest item to save it here.</p>
-              </div>
-            ) : savedVisibleItems.length === 0 ? (
-              <div className="space-y-2 paper-rule py-14 text-center">
-                <Search className="w-7 h-7 mx-auto text-[#b9ad97] mb-1" />
-                <p className="font-serif text-lg font-semibold text-[#1c1a17]">No saved stories match “{savedQuery.trim()}”.</p>
-                <button
-                  type="button"
-                  onClick={() => setSavedQuery('')}
-                  className="text-xs font-semibold text-[#1c1a17] underline"
-                >
-                  Clear the search
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-8 paper-stream">
-                {savedVisibleItems.map((item) => renderStoryEntry(item, true))}
-                {savedVisibleItems.length > 0 && (
-                  <footer className="pt-2">
-                    <div aria-hidden="true" className="h-px w-full bg-[#1c1a17]/15" />
-                    <p className="pt-3 text-center text-[10px] font-semibold uppercase tracking-[0.24em] text-[#6f675c]">
-                      End of your saved queue · {savedVisibleItems.length} {savedVisibleItems.length === 1 ? 'story' : 'stories'}
-                    </p>
-                  </footer>
-                )}
-              </div>
-            )}
-          </div>
+          <SavedScreen
+            items={savedDigestItems}
+            staleCount={staleSavedCount}
+            refreshProgress={linkRefreshProgress}
+            onRefreshLinks={refreshSavedQueueLinks}
+            onStopRefreshLinks={stopSavedQueueLinks}
+            renderStoryEntry={renderStoryEntry}
+          />
         )}
 
         {/* TAB 3: SOURCES */}
