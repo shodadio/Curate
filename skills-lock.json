@@ -22,12 +22,26 @@
       "skillPath": "skills/engineering/grill-with-docs/SKILL.md",
       "computedHash": "02e258f41d210f9b2e7cce9faf62b3c59e8fcebe5d2736369c3cd07d471324f8"
     },
+    "grilling": {
+      "source": "mattpocock/skills",
+      "commit": "9d775f407fb793553675fbe2c12749c89263825d",
+      "sourceType": "github",
+      "skillPath": "skills/productivity/grilling/SKILL.md",
+      "computedHash": "485451958784497cd4c4dbea13cb5bbb579da58fac0d0e45f3bcb310fab68ac7"
+    },
     "implement": {
       "source": "mattpocock/skills",
       "commit": "9d775f407fb793553675fbe2c12749c89263825d",
       "sourceType": "github",
       "skillPath": "skills/engineering/implement/SKILL.md",
       "computedHash": "560465496ad0669329993bfdd0604e5c93b5c2446309a76f486040010b063908"
+    },
+    "setup-matt-pocock-skills": {
+      "source": "mattpocock/skills",
+      "commit": "9d775f407fb793553675fbe2c12749c89263825d",
+      "sourceType": "github",
+      "skillPath": "skills/engineering/setup-matt-pocock-skills/SKILL.md",
+      "computedHash": "250dfb7ffcadc1e860f3fb5a9b33772a906e8ed6f95a0ce601b1e8ecbe05a306"
     },
     "tdd": {
       "source": "mattpocock/skills",
