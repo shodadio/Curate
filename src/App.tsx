@@ -79,10 +79,10 @@ import { ensureHttpProtocol } from '../lib/feedDiscovery';
 import {
   SPEECH_VOICE_AUTO,
   SPEECH_VOICE_JAMIE_DEFAULT,
-  normaliseForSpeech,
+  buildSpeechQueue,
   resolveSpeechVoice,
   speechVoiceChoices,
-  splitIntoSentences,
+  type SpeechChunk,
 } from '../lib/speech';
 import { KOKORO_DEFAULT_VOICE_ID, detectKokoroDevice, findKokoroVoice, type KokoroDevice } from '../lib/kokoroVoices';
 import { PIPER_DEFAULT_VOICE_ID, findPiperVoice } from '../lib/piperVoices';
@@ -122,7 +122,7 @@ import { registerListeningCommands, setListeningPiece, type ListeningCommands } 
 import { ReadAloudSettings } from './components/ReadAloudSettings';
 import { ARTICLE_BODY_CLEANER_VERSION, articleLooksIncomplete, articleNeedsBodyRefresh, blockMarker, decodeEntities, distinctLeadOpening, stripMarkdownBlocks, stripMarkdownSyntax, trimSummaryFurniture } from '../lib/markup';
 import { buildArticleParagraphs, linkifyParagraph, openingParagraph, parseImageBlock, parseTableBlock, webUrlHref } from '../lib/readerProse';
-import { bucketLine, formatGbp, monthTokensLine, rateNote } from '../lib/usageView';
+import { bucketLine, formatGbp, formatUsd, monthTokensLine, rateNote, type UsageBucketView } from '../lib/usageView';
 
 // One-click provider addresses: the popular OpenAI-compatible services, so a working setup
 // starts with a name and a key rather than a copied URL and a guessed model ID.
@@ -354,13 +354,7 @@ function renderParagraphText(
 }
 
 
-// ---- Read Aloud: text preparation and the spoken queue -----------------------
-
-interface SpeechChunk {
-  text: string;
-  // -1 for the title, byline and summary; otherwise the rendered paragraph it belongs to
-  paragraphIndex: number;
-}
+// ---- Read Aloud: playback timing --------------------------------------------
 
 // Browsers cut a long utterance off (Chrome after roughly fifteen seconds, iOS stalls),
 // so the reader speaks a sentence at a time: 220 characters is comfortably inside every
@@ -382,46 +376,6 @@ const SPEECH_FALLBACK_LANG = 'en-GB';
 // v4 defaults to Jamie (Premium), while retaining an explicitly chosen voice from v3.
 const SPEECH_VOICE_STORAGE_KEY = 'curator_speech_voice_v4';
 const SPEECH_RATE_STORAGE_KEY = 'curator_speech_rate';
-
-// Jamie (Premium) is the default read-aloud voice. Only some browsers put the quality in
-// the name, so the preference order also helps identify the best voice when variants tie.
-
-// Title and byline, then the summary, then the article paragraph by paragraph. Each chunk
-// keeps the index of the paragraph it came from, which is what the progress bar, the
-// highlight and the tap-to-listen-from-here all follow.
-export function buildSpeechQueue(article: DigestItem): SpeechChunk[] {
-  const chunks: SpeechChunk[] = [];
-
-  const push = (text: string, paragraphIndex: number) => {
-    // A link that was the whole sentence leaves only connectives once it is stripped
-    // ("and url= and metadata="). Those are noise, not something to read out.
-    const hadLink = /(?:https?:\/\/|www\.)\S/i.test(text);
-    for (const sentence of splitIntoSentences(normaliseForSpeech(text))) {
-      const words = sentence.split(/\s+/).filter(word => /[\p{L}\p{N}]/u.test(word));
-      if (!words.length) continue;
-      if (hadLink && words.length < 4) continue;
-      chunks.push({ text: sentence, paragraphIndex });
-    }
-  };
-
-  push(
-    article.author
-      ? `${article.title}. By ${article.author}, in ${article.source}.`
-      : `${article.title}. By ${article.source}.`,
-    -1,
-  );
-  const paragraphs = buildArticleParagraphs(article.fullText);
-  // A feed's summary is often the opening of the piece itself, cut short mid-sentence. Speaking
-  // both starts the piece twice over, and the cut is the worse copy: the paragraph is the whole
-  // one, and it is the paragraph the page shows and highlights, so the summary is the copy that
-  // gives way.
-  const summaryRepeatsOpening = paragraphs.length > 0 &&
-    distinctLeadOpening(article.summary, paragraphs[0]) === '';
-  if (article.summary && !summaryRepeatsOpening) push(article.summary, -1);
-  paragraphs.forEach((paragraph, index) => push(paragraph, index));
-
-  return chunks;
-}
 
 // ---- Reader appearance ------------------------------------------------------
 // The reader is the one screen that is read for minutes at a time, so it carries its own
@@ -505,10 +459,10 @@ export default function App() {
   const [loadingFeedStream, setLoadingFeedStream] = useState<boolean>(false);
   // Server-side request tally, read whenever the Settings tab opens
   const [usageStats, setUsageStats] = useState<{
-    today?: any;
-    week?: any;
-    month?: any;
-    days?: any[];
+    today?: UsageBucketView;
+    week?: UsageBucketView;
+    month?: UsageBucketView;
+    days?: UsageBucketView[];
     usdPerGbp?: number;
     peakNow?: boolean;
     rates?: { inputMiss: number; inputHit: number; output: number };
@@ -6907,7 +6861,7 @@ Search for writers, publications, or topics. Curator checks whether each result 
                   ['Today', usageStats?.today],
                   ['Last 7 days', usageStats?.week],
                   ['Last 30 days', usageStats?.month],
-                ] as Array<[string, any]>).map(([label, bucket]) => (
+                ] as Array<[string, UsageBucketView | undefined]>).map(([label, bucket]) => (
                   <div key={label} className="p-3 rounded-xl bg-[#e9e1cf] border border-[#ddd2bc] flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <div className="text-xs font-medium text-[#3f3a33]">{label}</div>
@@ -6920,7 +6874,7 @@ Search for writers, publications, or topics. Curator checks whether each result 
                         {bucket ? `£${formatGbp(bucket.gbp)}` : '—'}
                       </div>
                       <div className="text-xs text-[#6f675c]">
-                        {bucket ? `$${bucket.usd.toFixed(4)}` : ''}
+                        {bucket ? `$${formatUsd(bucket.usd)}` : ''}
                       </div>
                     </div>
                   </div>

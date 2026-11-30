@@ -1,12 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bucketLine, formatGbp, formatTokens, monthTokensLine, rateNote } from '../lib/usageView';
+import { bucketLine, formatGbp, formatTokens, formatUsd, monthTokensLine, rateNote } from '../lib/usageView';
 
 test('pounds show pennies, and less than a penny shows enough places to see it', () => {
   assert.equal(formatGbp(0), '0.00');
   assert.equal(formatGbp(1.5), '1.50');
   assert.equal(formatGbp(0.004), '0.0040');
   assert.equal(formatGbp(Number.NaN), '0.00');
+});
+
+test('dollars keep a tenth of a cent, and a missing figure reads as nothing', () => {
+  assert.equal(formatUsd(0.15), '0.1500');
+  assert.equal(formatUsd(undefined), '0.0000');
+  assert.equal(formatUsd(Number.NaN), '0.0000');
 });
 
 test('tokens read at a glance', () => {

@@ -17,6 +17,33 @@ test('a stored body becomes its paragraphs and drops the promo line', () => {
   ]);
 });
 
+test("a stored body gets the cleaner's own furniture rules, not only the reader's", () => {
+  const body = [
+    'The piece opens with a real paragraph, long enough to be read as prose.',
+    '* Subscribers only',
+    'Story text',
+    'Size',
+    'Small Standard Large',
+    'And the piece carries on afterwards with more argument.',
+  ].join('\n\n');
+  assert.deepEqual(buildArticleParagraphs(body), [
+    'The piece opens with a real paragraph, long enough to be read as prose.',
+    'And the piece carries on afterwards with more argument.',
+  ]);
+});
+
+test('a body saved before the dotted abbreviations were fixed is rejoined', () => {
+  assert.deepEqual(buildArticleParagraphs('The U. S. economy grew, the E. U. said.'), [
+    'The U.S. economy grew, the E.U. said.',
+  ]);
+});
+
+test('a body saved with split digits is repaired before it is shown', () => {
+  assert.deepEqual(buildArticleParagraphs('The figure reached 74, 000 readers in 2024.'), [
+    'The figure reached 74,000 readers in 2024.',
+  ]);
+});
+
 test('a table keeps its rows as a table rather than one run of words', () => {
   const body = '| Year | Share |\n| --- | --- |\n| 2024 | 41% |\n| 2025 | 44% |';
   const paragraphs = buildArticleParagraphs(body);

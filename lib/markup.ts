@@ -646,50 +646,13 @@ const markdownLinkFromAnchor = (href: string, label: string, baseUrl: string): s
   return `[${text}](${url})`;
 };
 
-// Paragraph-shaped plain text for the reader: real paragraphs, no stray lines,
-// no promo/repeated boilerplate, no unicode debris.
-export const htmlToReadableText = (html: string, baseUrl = ''): string => {
-  if (!html) return '';
-
-  const stripMarkup = (input: string): string =>
-    input
-      .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/gi, '$1')
-      .replace(/<style[\s\S]*?<\/style>/gi, '')
-      .replace(/<script[\s\S]*?<\/script>/gi, '')
-      .replace(/<figcaption[\s\S]*?<\/figcaption>/gi, '')
-      .replace(/<iframe[\s\S]*?<\/iframe>/gi, '')
-      // A table is a grid in the piece, not a run of words, so its rows are kept as rows. The
-      // pictures inside figures are kept too; only the captions around them go.
-      .replace(/<table\b[^>]*>([\s\S]*?)<\/table\s*>/gi, (_match, table: string) => markdownTable(table))
-      .replace(/<img\b[^>]*>/gi, (tag: string) => imageMarkdownFromTag(tag))
-      .replace(/<figure\b[^>]*>/gi, '\n\n')
-      .replace(/<\/figure\s*>/gi, '\n\n')
-      // A heading, a list item and a quotation are roles, so they keep their role in the stored
-      // body as the marker the reader draws again. The piece's own h1 is the page's title and
-      // the reader already prints it, so only h2 and below become headings in the body. An
-      // ordered item keeps its number, so the reader can draw the list in its own order.
-      .replace(/<h([2-6])\b[^>]*>([\s\S]*?)<\/h\1\s*>/gi, (_match, level: string, content: string) =>
-        `\n\n${Number(level) >= 3 ? '###' : '##'} ${content.trim()}\n\n`)
-      .replace(/<blockquote\b[^>]*>([\s\S]*?)<\/blockquote\s*>/gi, (_match, content: string) =>
-        `\n\n> ${content.replace(/<\/?p\b[^>]*>/gi, ' ').replace(/<br\s*\/?>/gi, ' ').replace(/\s+/g, ' ').trim()}\n\n`)
-      .replace(/<ol\b[^>]*>([\s\S]*?)<\/ol\s*>/gi, (_match, content: string) => {
-        let position = 0;
-        return `\n\n${content.replace(/<li\b[^>]*>([\s\S]*?)<\/li\s*>/gi, (_item, text: string) =>
-          `${(position += 1)}. ${text.trim()}\n\n`)}`;
-      })
-      .replace(/<li\b[^>]*>([\s\S]*?)<\/li\s*>/gi, (_match, content: string) => `\n\n- ${content.trim()}\n\n`)
-      // Keep the address behind a link, not only its words.
-      .replace(/<a\b[^>]*?href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a\s*>/gi, (_match, href: string, label: string) =>
-        markdownLinkFromAnchor(href, label, baseUrl))
-      .replace(/<br\s*\/?>/gi, '\n')
-      .replace(/<\/(p|div|h[1-6]|blockquote|section|article)>/gi, '\n\n')
-      .replace(/<[^>]+>/g, ' ');
-
-  // The second pass matters most here: without it the body reaches the reader as one long
-  // paragraph of visible tags instead of prose with real paragraph breaks.
-  const decoded = stripMarkup(decodeEntities(stripMarkup(html)));
-
-  const paragraphs = decoded
+// A stored body and a freshly cleaned page are the same shape: blank-line blocks of plain text
+// carrying the cleaner's markers. Turning that into the paragraphs the reader shows — and the
+// voice speaks — is one pass, so it lives here beside the rules it applies and the page cleaner
+// ends with it rather than keeping a second copy.
+export function paragraphsFromText(text: string): string[] {
+  if (!text) return [];
+  const paragraphs = text
     .replace(/\r\n?/g, '\n')
     .replace(/[\u200B-\u200D\uFEFF]/g, '')
     .replace(/\u00a0/g, ' ')
@@ -765,7 +728,53 @@ export const htmlToReadableText = (html: string, baseUrl = ''): string => {
       : paragraph.replace(/!\[[^\]]*\]\([^)]*\)/g, ' ').replace(/\s{2,}/g, ' ').trim()))
     .filter(paragraph => paragraph.length > 0);
 
-  return joinContinuedParagraphs(dropEndingFurniture(dropBylineFurniture(dropRepeatedShortParagraphs(dropChromeRuns(paragraphs))))).join('\n\n');
+  return joinContinuedParagraphs(dropEndingFurniture(dropBylineFurniture(dropRepeatedShortParagraphs(dropChromeRuns(paragraphs)))));
+}
+
+// Paragraph-shaped plain text for the reader: real paragraphs, no stray lines,
+// no promo/repeated boilerplate, no unicode debris.
+export const htmlToReadableText = (html: string, baseUrl = ''): string => {
+  if (!html) return '';
+
+  const stripMarkup = (input: string): string =>
+    input
+      .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/gi, '$1')
+      .replace(/<style[\s\S]*?<\/style>/gi, '')
+      .replace(/<script[\s\S]*?<\/script>/gi, '')
+      .replace(/<figcaption[\s\S]*?<\/figcaption>/gi, '')
+      .replace(/<iframe[\s\S]*?<\/iframe>/gi, '')
+      // A table is a grid in the piece, not a run of words, so its rows are kept as rows. The
+      // pictures inside figures are kept too; only the captions around them go.
+      .replace(/<table\b[^>]*>([\s\S]*?)<\/table\s*>/gi, (_match, table: string) => markdownTable(table))
+      .replace(/<img\b[^>]*>/gi, (tag: string) => imageMarkdownFromTag(tag))
+      .replace(/<figure\b[^>]*>/gi, '\n\n')
+      .replace(/<\/figure\s*>/gi, '\n\n')
+      // A heading, a list item and a quotation are roles, so they keep their role in the stored
+      // body as the marker the reader draws again. The piece's own h1 is the page's title and
+      // the reader already prints it, so only h2 and below become headings in the body. An
+      // ordered item keeps its number, so the reader can draw the list in its own order.
+      .replace(/<h([2-6])\b[^>]*>([\s\S]*?)<\/h\1\s*>/gi, (_match, level: string, content: string) =>
+        `\n\n${Number(level) >= 3 ? '###' : '##'} ${content.trim()}\n\n`)
+      .replace(/<blockquote\b[^>]*>([\s\S]*?)<\/blockquote\s*>/gi, (_match, content: string) =>
+        `\n\n> ${content.replace(/<\/?p\b[^>]*>/gi, ' ').replace(/<br\s*\/?>/gi, ' ').replace(/\s+/g, ' ').trim()}\n\n`)
+      .replace(/<ol\b[^>]*>([\s\S]*?)<\/ol\s*>/gi, (_match, content: string) => {
+        let position = 0;
+        return `\n\n${content.replace(/<li\b[^>]*>([\s\S]*?)<\/li\s*>/gi, (_item, text: string) =>
+          `${(position += 1)}. ${text.trim()}\n\n`)}`;
+      })
+      .replace(/<li\b[^>]*>([\s\S]*?)<\/li\s*>/gi, (_match, content: string) => `\n\n- ${content.trim()}\n\n`)
+      // Keep the address behind a link, not only its words.
+      .replace(/<a\b[^>]*?href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a\s*>/gi, (_match, href: string, label: string) =>
+        markdownLinkFromAnchor(href, label, baseUrl))
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<\/(p|div|h[1-6]|blockquote|section|article)>/gi, '\n\n')
+      .replace(/<[^>]+>/g, ' ');
+
+  // The second pass matters most here: without it the body reaches the reader as one long
+  // paragraph of visible tags instead of prose with real paragraph breaks.
+  const decoded = stripMarkup(decodeEntities(stripMarkup(html)));
+
+  return paragraphsFromText(decoded).join('\n\n');
 };
 
 // A teaser feed glues its standfirst, the writer and the publication's own call to action into

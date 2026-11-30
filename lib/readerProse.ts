@@ -4,17 +4,10 @@
 
 import {
   decodeEntities,
-  dropBylineFurniture,
-  dropEndingFurniture,
-  dropRepeatedShortParagraphs,
   isImageBlock,
-  isMediaCreditParagraph,
-  isPlayerChrome,
-  isStrayCommentLink,
   isTableBlock,
   isWholeBlock,
-  joinContinuedParagraphs,
-  linkLabelsOnly,
+  paragraphsFromText,
   repairSplitDigits,
   splitDenseParagraph,
   stripMarkdownBlocks,
@@ -49,81 +42,17 @@ export function openingParagraph(text: string): string {
   return stop > 240 ? cut.slice(0, stop + 1) : `${cut.slice(0, cut.lastIndexOf(' '))}…`;
 }
 
-// Reader-side clean-up in case cached feed text still carries markup debris.
+// A body saved by an older cleaner can still carry markup debris and the dotted abbreviations it
+// split; that repair is only needed for what is already stored, so it stays with the reader. The
+// paragraphs themselves are the cleaner's own pass, shared with the page.
 export function buildArticleParagraphs(text: string): string[] {
   if (!text) return [];
-  const clean = decodeEntities(text)
-    .replace(/\r\n?/g, '\n')
+  const plain = decodeEntities(text)
     .replace(/[\u200B-\u200D\uFEFF]/g, '')
     .replace(/\u00a0/g, ' ')
     .replace(/<[^>]+>/g, ' ')
-    // Articles stored before the cleaner was fixed still carry "U. S." for "U.S."; only the
-    // dotted-abbreviation shape is rejoined here, so real prose keeps its spaces.
-    .replace(/\b(?:[A-Za-z]\.\s+){1,}[A-Za-z]\./g, run => run.replace(/\s+/g, ''))
-    .replace(/[ \t]+/g, ' ')
-    .replace(/ *\n */g, '\n')
-    // Only a word that has run into the next one is repaired here. The old rule also fired
-    // inside decimals, thousands separators and dotted abbreviations ("1. 79", "74, 000",
-    // "U. S.", "e. g."), which the reader showed that way and the voice then read in pieces.
-    .replace(/([a-z])([,;:])(?=[A-Za-z])/g, '$1$2 ')
-    .replace(/([a-z])([.!?])(?=[A-Z][a-z])/g, '$1$2 ')
-    .replace(/\n{3,}/g, '\n\n');
-
-  const paragraphs = repairSplitDigits(clean)
-    .split(/\n{2,}/)
-    .map(paragraph => {
-      // A table's rows are the lines of one block; collapsing them would run the grid together.
-      if (isTableBlock(paragraph)) {
-        return paragraph.split('\n').map(line => line.trim()).filter(Boolean).join('\n');
-      }
-      const pictureLine = isImageBlock(paragraph);
-      let next = paragraph
-        .replace(/\s*\n\s*/g, ' ')
-        .replace(/\s+([,.;:!?])/g, '$1')
-        .replace(/\s{2,}/g, ' ')
-        // A stripped table cell can weld a word to the parameter that followed it ("The?install=").
-        // A picture's address carries its own query, so its marker is left whole.
-        .replace(/([a-z])(?=[?#][a-z_]+=)/gi, (letter: string) => (pictureLine ? letter : `${letter} `))
-        // A URL broken across lines leaves its continuation marked by a bare ampersand.
-        .replace(/^&\s*(?=[a-z_]+\s*=)/i, '')
-        .trim();
-      // A stripped inline link can leave a paragraph starting with the punctuation that followed it.
-      if (/^[,;:.]/.test(next)) {
-        next = next.replace(/^[,;:.]+/, '');
-        next = next.charAt(0).toUpperCase() + next.slice(1);
-      }
-      return next;
-    })
-    .filter(paragraph => paragraph.length > 0 && /[\p{L}\p{N}]/u.test(paragraph))
-    .filter(paragraph => {
-      // Length is measured on the words: a link's address is not part of the line the reader sees.
-      const words = linkLabelsOnly(paragraph);
-      return !(words.length < 180 && /^(click here|subscribe|sign up|follow me|read more|learn more|share this|advertisement)\b/i.test(words));
-    })
-    .filter(paragraph => !isMediaCreditParagraph(paragraph))
-    // "[return]" and its siblings are footnote machinery, not prose.
-    .filter(paragraph => !/^\[[^\]\n]{0,80}\]$/.test(paragraph))
-    // "Watch on Aeon" is the player's call to action, left behind when the video is dropped.
-    .filter(paragraph => !/^(?:[Ww]atch|[Ll]isten|[Vv]iew|[Pp]lay|[Rr]ead|[Ss]ee)\s+(?:on|at|in|via)\s+[\p{Lu}][\p{L}\s.&’']{1,30}$/u.test(paragraph))
-    // A stored body can still carry a player's controls ("Playback speed", "Share post"), which
-    // are the player's words rather than the article's.
-    .filter(paragraph => !isPlayerChrome(linkLabelsOnly(paragraph).trim()))
-    // A caption that is nothing but a hashtag ("#nofilter") is image furniture.
-    .filter(paragraph => !/^#[\p{L}\d_]{2,30}$/u.test(paragraph))
-    .filter(paragraph => !/^the post .+ appeared first on /i.test(paragraph))
-    .filter(paragraph => !isStrayCommentLink(paragraph))
-    // A picture standing in its own paragraph is drawn; one that sits inside a sentence is
-    // dropped, with the sentence's words kept.
-    .map(paragraph => (isImageBlock(paragraph)
-      ? paragraph
-      : paragraph.replace(/!\[[^\]]*\]\([^)]*\)/g, ' ').replace(/\s{2,}/g, ' ').trim()))
-    .filter(paragraph => paragraph.length > 0);
-
-  // A quotation and the attribution a publisher printed as its own paragraph are one
-  // sentence; the reader and the voice both take their paragraphs from this list.
-  // A section handed over as one <p> is shown as a few shorter paragraphs; read-aloud speaks
-  // from this same list, so a spoken paragraph is still a paragraph on screen.
-  return joinContinuedParagraphs(dropEndingFurniture(dropBylineFurniture(dropRepeatedShortParagraphs(paragraphs))))
+    .replace(/\b(?:[A-Za-z]\.\s+){1,}[A-Za-z]\./g, run => run.replace(/\s+/g, ''));
+  return paragraphsFromText(repairSplitDigits(plain))
     // A picture, a table, a heading, a list item or a quotation is a whole block: cutting it at a
     // sentence end would leave the rest of it without its role, so only ordinary prose is divided.
     .flatMap(paragraph => (isWholeBlock(paragraph) ? [paragraph] : splitDenseParagraph(paragraph)));
@@ -139,7 +68,7 @@ const REAL_URL = /^(?:https?:\/\/|www\.)[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?
 
 // Sentence punctuation after a URL belongs to the sentence, not the address; brackets are
 // only dropped when they were never opened inside the URL.
-export function trimUrlTail(raw: string): string {
+function trimUrlTail(raw: string): string {
   let url = raw;
   for (;;) {
     if (/[.,;:!?'"”’\]&]$/.test(url)) {
@@ -158,12 +87,12 @@ export function trimUrlTail(raw: string): string {
   }
 }
 
-export interface ParagraphToken {
+interface ParagraphToken {
   text: string;
   href?: string;
 }
 
-export function linkifyBareUrls(text: string): ParagraphToken[] {
+function linkifyBareUrls(text: string): ParagraphToken[] {
   const tokens: ParagraphToken[] = [];
   let cursor = 0;
   INLINE_URL.lastIndex = 0;
@@ -203,7 +132,7 @@ export function linkifyParagraph(paragraph: string): ParagraphToken[] {
 
 // A table the piece published is drawn as a table, so its columns still line up. The stored
 // block is one row per line, and the header row is the one a separator line follows.
-export interface ReaderTable {
+interface ReaderTable {
   header: string[] | null;
   rows: string[][];
 }

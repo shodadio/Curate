@@ -2,7 +2,8 @@
 // page shows. Kept out of the screen so the wording, the voice choice and the sentence split
 // can be tested — and changed — without touching a seven-thousand-line component.
 
-import { decodeEntities, stripMarkdownBlocks, stripMarkdownEmphasis } from './markup.ts';
+import { decodeEntities, distinctLeadOpening, stripMarkdownBlocks, stripMarkdownEmphasis } from './markup.ts';
+import { buildArticleParagraphs } from './readerProse.ts';
 
 // Browsers cut a long utterance off (Chrome after roughly fifteen seconds, iOS stalls), so the
 // reader speaks a sentence at a time: 220 characters sits inside every engine's comfort zone.
@@ -288,4 +289,58 @@ export function splitIntoSentences(text: string): string[] {
   }
 
   return sentences;
+}
+
+// ---- The spoken queue -------------------------------------------------------
+// Title and byline, then the summary, then the article paragraph by paragraph. Each chunk keeps
+// the index of the paragraph it came from, which is what the progress bar, the highlight and the
+// tap-to-listen-from-here all follow.
+export interface SpeechChunk {
+  text: string;
+  // -1 for the title, byline and summary; otherwise the rendered paragraph it belongs to
+  paragraphIndex: number;
+}
+
+// The fields a reading uses, so a queue can be built from anything carrying them rather than from
+// the screen's own article type.
+export interface ReadableArticle {
+  title: string;
+  source: string;
+  author?: string;
+  summary?: string;
+  fullText?: string;
+}
+
+export function buildSpeechQueue(article: ReadableArticle): SpeechChunk[] {
+  const chunks: SpeechChunk[] = [];
+
+  const push = (text: string, paragraphIndex: number) => {
+    // A link that was the whole sentence leaves only connectives once it is stripped
+    // ("and url= and metadata="). Those are noise, not something to read out.
+    const hadLink = /(?:https?:\/\/|www\.)\S/i.test(text);
+    for (const sentence of splitIntoSentences(normaliseForSpeech(text))) {
+      const words = sentence.split(/\s+/).filter(word => /[\p{L}\p{N}]/u.test(word));
+      if (!words.length) continue;
+      if (hadLink && words.length < 4) continue;
+      chunks.push({ text: sentence, paragraphIndex });
+    }
+  };
+
+  push(
+    article.author
+      ? `${article.title}. By ${article.author}, in ${article.source}.`
+      : `${article.title}. By ${article.source}.`,
+    -1,
+  );
+  const paragraphs = buildArticleParagraphs(article.fullText || '');
+  // A feed's summary is often the opening of the piece itself, cut short mid-sentence. Speaking
+  // both starts the piece twice over, and the cut is the worse copy: the paragraph is the whole
+  // one, and it is the paragraph the page shows and highlights, so the summary is the copy that
+  // gives way.
+  const summaryRepeatsOpening = paragraphs.length > 0 &&
+    distinctLeadOpening(article.summary || '', paragraphs[0]) === '';
+  if (article.summary && !summaryRepeatsOpening) push(article.summary, -1);
+  paragraphs.forEach((paragraph, index) => push(paragraph, index));
+
+  return chunks;
 }

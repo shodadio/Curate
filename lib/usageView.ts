@@ -14,13 +14,13 @@ export interface UsageBucketView {
   gbp?: number;
 }
 
-export interface UsageRates {
+interface UsageRates {
   inputMiss?: number;
   inputHit?: number;
   output?: number;
 }
 
-export interface UsageNoteInput {
+interface UsageNoteInput {
   rates?: UsageRates;
   usdPerGbp?: number;
   peakNow?: boolean;
@@ -29,10 +29,16 @@ export interface UsageNoteInput {
 const finite = (value: unknown): number => (Number.isFinite(Number(value)) ? Number(value) : 0);
 
 // Pounds, with enough precision that a few tenths of a penny still show.
-export function formatGbp(value: number): string {
+export function formatGbp(value?: number): string {
   const safe = finite(value);
   if (safe === 0) return '0.00';
   return safe < 0.01 ? safe.toFixed(4) : safe.toFixed(2);
+}
+
+// Dollars are the server's own figure, shown to a tenth of a cent so a day's spend is not rounded
+// away; the value is missing only when a bucket was never counted, and then it reads as nothing.
+export function formatUsd(value?: number): string {
+  return finite(value).toFixed(4);
 }
 
 // Tokens are read at a glance, not to the unit: millions to two places, thousands to one.
