@@ -96,6 +96,20 @@ test('a feed with no address is answered without any network work', async () => 
   assert.equal(calls.length, 0);
 });
 
+test('the cache lets go of its oldest reads instead of growing without end', async () => {
+  const { fetcher, calls } = build();
+  const urls = Array.from({ length: 305 }, (_, index) => `https://example.com/feed-${index}`);
+  for (const url of urls) await fetcher.fetchFeed(url, 'Example', 'General');
+
+  const before = calls.length;
+  // The first read has been evicted, so asking for it reads the network again.
+  await fetcher.fetchFeed(urls[0], 'Example', 'General');
+  assert.equal(calls.length, before + 1);
+  // The newest read is still held.
+  await fetcher.fetchFeed(urls[urls.length - 1], 'Example', 'General');
+  assert.equal(calls.length, before + 1);
+});
+
 test('the fetch counter runs once per network read, not per cache hit', async () => {
   let fetched = 0;
   const { fetcher } = build({ onFetch: () => { fetched += 1; } });

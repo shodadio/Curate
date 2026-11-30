@@ -30,6 +30,9 @@ export interface FeedFetchDeps {
 
 const FEED_CACHE_TTL_MS = 5 * 60 * 1000;
 const PER_FEED_TIMEOUT_MS = 7000;
+// The cache is keyed by a caller-supplied address, so it is capped like the favicon and
+// article-text caches: past this many feeds the oldest read is dropped rather than kept.
+const FEED_CACHE_MAX = 300;
 
 export interface FeedFetcher {
   fetchFeed: (
@@ -70,6 +73,10 @@ export function createFeedFetcher(deps: FeedFetchDeps): FeedFetcher {
           fallbackDescription: deps.fallbackDescription?.(feedUrl),
         });
         if (parsed.length > 0) {
+          if (!cache.has(feedUrl) && cache.size >= FEED_CACHE_MAX) {
+            const oldest = cache.keys().next().value;
+            if (oldest) cache.delete(oldest);
+          }
           cache.set(feedUrl, { timestamp: now(), items: parsed });
           return { items: parsed };
         }
