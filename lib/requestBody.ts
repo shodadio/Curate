@@ -20,6 +20,27 @@ export function readArray(value: unknown): unknown[] {
   return Array.isArray(value) ? value : [];
 }
 
+// Numbers reach a route as JSON numbers or as the strings a form field sends. Anything that is
+// not a finite number falls back, and the result stays inside the range the screen offers.
+export function readNumber(value: unknown, fallback: number, min: number, max: number): number {
+  const parsed = typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : NaN;
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.min(max, Math.max(min, parsed));
+}
+
+// A list of labels or ids from the client: strings only, each shortened, the whole list capped.
+export function readStringList(value: unknown, maxItems = 40, maxLength = 120): string[] {
+  return readArray(value)
+    .filter(entry => typeof entry === 'string')
+    .slice(0, maxItems)
+    .map(entry => String(entry).trim().slice(0, maxLength))
+    .filter(Boolean);
+}
+
+export function readSeed(value: unknown, now: number = Date.now()): string {
+  return typeof value === 'string' || typeof value === 'number' ? String(value) : String(now);
+}
+
 // What one entry of the client's library has to look like to be read. The feed itself is
 // checked where it is fetched; this only guarantees the row is a row of strings.
 export interface FeedSourceCandidate {
@@ -65,6 +86,128 @@ export function parseFeedStreamBody(value: unknown): FeedStreamBody {
     sources: readFeedSources(body.sources),
     refreshAll: readBoolean(body.refreshAll),
     force: readBoolean(body.force),
+  };
+}
+
+export interface CheckFeedBody {
+  feedUrl: string;
+}
+
+export function parseCheckFeedBody(value: unknown): CheckFeedBody {
+  return { feedUrl: readString(readBody(value).feedUrl, 2000) };
+}
+
+export interface ArticleTextBody {
+  url: string;
+}
+
+export function parseArticleTextBody(value: unknown): ArticleTextBody {
+  return { url: readString(readBody(value).url, 2000) };
+}
+
+// The reader's signals and finished-reading marks are the client's own tallies; only the shapes
+// the ranking engine reads are kept, so nothing arbitrary reaches it.
+export interface CurateSignals {
+  moreTopics: string[];
+  lessTopics: string[];
+  moreIds: string[];
+  lessIds: string[];
+}
+
+export function readCurateSignals(value: unknown): CurateSignals {
+  const signals = readBody(value);
+  return {
+    moreTopics: readStringList(Array.isArray(signals.moreTopics) ? signals.moreTopics : signals.more),
+    lessTopics: readStringList(Array.isArray(signals.lessTopics) ? signals.lessTopics : signals.less),
+    moreIds: readStringList(signals.moreIds, 200, 200),
+    lessIds: readStringList(signals.lessIds, 200, 200),
+  };
+}
+
+export function readReadingStats(value: unknown): Record<string, { finished?: boolean }> {
+  const stats: Record<string, { finished?: boolean }> = {};
+  Object.entries(readBody(value)).slice(0, 500).forEach(([key, entry]) => {
+    const row = readBody(entry);
+    if (typeof row.finished === 'boolean') stats[key.slice(0, 200)] = { finished: row.finished };
+  });
+  return stats;
+}
+
+export interface CurateFeedbackEntry {
+  id: string;
+  vote: 'like' | 'dislike';
+  title: string;
+  text: string;
+  timestamp: number;
+  source?: string;
+  folder?: string;
+}
+
+// A vote is only usable when it names what was voted on and when it was cast.
+export function readCurateFeedback(value: unknown): CurateFeedbackEntry[] {
+  return readArray(value).flatMap(entry => {
+    const row = readBody(entry);
+    const vote: CurateFeedbackEntry['vote'] | null =
+      row.vote === 'like' ? 'like' : row.vote === 'dislike' ? 'dislike' : null;
+    if (!vote) return [];
+    const id = readString(row.id, 200);
+    const title = readString(row.title, 300);
+    const text = readString(row.text, 3000);
+    if (!id || !title || !text || !Number.isFinite(row.timestamp)) return [];
+    return [{
+      id,
+      vote,
+      title,
+      text,
+      timestamp: Number(row.timestamp),
+      source: readString(row.source, 120) || undefined,
+      folder: readString(row.folder, 120) || undefined,
+    }];
+  }).slice(-40);
+}
+
+export interface CurateBody {
+  sources: FeedSourceCandidate[];
+  signals: CurateSignals;
+  readingStats: Record<string, { finished?: boolean }>;
+  serendipityDial: number;
+  itemCount: number;
+  provider: string;
+  apiKey: string;
+  baseUrl: string;
+  model: string;
+  embeddingProvider: 'none' | 'gemini' | 'openai-compatible';
+  embeddingApiKey: string;
+  embeddingBaseUrl: string;
+  embeddingModel: string;
+  feedback: CurateFeedbackEntry[];
+  fresh: boolean;
+  seed: string;
+}
+
+export function parseCurateBody(value: unknown, now: number = Date.now()): CurateBody {
+  const body = readBody(value);
+  const embeddingProvider = body.embeddingProvider === 'gemini' || body.embeddingProvider === 'openai-compatible'
+    ? body.embeddingProvider
+    : 'none';
+  return {
+    sources: readFeedSources(body.sources),
+    signals: readCurateSignals(body.signals),
+    readingStats: readReadingStats(body.readingStats),
+    // The controls offer 30% serendipity and six stories; anything else is out of range.
+    serendipityDial: readNumber(body.serendipityDial, 30, 0, 100),
+    itemCount: readNumber(body.itemCount, 6, 1, 20),
+    provider: readString(body.provider, 60) || 'deterministic',
+    apiKey: readString(body.apiKey, 4000),
+    baseUrl: readString(body.baseUrl, 2000),
+    model: readString(body.model, 200),
+    embeddingProvider,
+    embeddingApiKey: readString(body.embeddingApiKey, 4000),
+    embeddingBaseUrl: readString(body.embeddingBaseUrl, 2000),
+    embeddingModel: readString(body.embeddingModel, 200),
+    feedback: readCurateFeedback(body.feedback),
+    fresh: readBoolean(body.fresh),
+    seed: readSeed(body.seed, now),
   };
 }
 

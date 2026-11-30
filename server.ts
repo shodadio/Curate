@@ -44,7 +44,14 @@ import { apifyCandidatesFromDataset, apifySearchInput, apifySearchUrl } from './
 import { normalizeModelCatalog } from './lib/modelCatalog';
 import { applePodcastFeedUrl, commonFeedPathCandidates, ensureHttpProtocol, extractAlternateFeedsFromHtml, podcastSeriesName, samePodcastName } from './lib/feedDiscovery';
 import { createFeedFetcher } from './lib/feedFetching';
-import { parseFeedStreamBody, parseProviderTestBody, type FeedSourceCandidate } from './lib/requestBody';
+import {
+  parseArticleTextBody,
+  parseCheckFeedBody,
+  parseCurateBody,
+  parseFeedStreamBody,
+  parseProviderTestBody,
+  type FeedSourceCandidate,
+} from './lib/requestBody';
 import {
   getProviderJson,
   parseModelJson,
@@ -937,10 +944,7 @@ async function startServer() {
   // "Fetch models": the provider's own catalogue, so the model box can offer real IDs
   // instead of asking the reader to copy one out of a documentation page.
   app.post('/api/list-models', rateLimit('list-models', 15), async (req, res) => {
-    const provider = String(req.body?.provider || '').trim();
-    const apiKey = String(req.body?.apiKey || '').trim();
-    const baseUrl = String(req.body?.baseUrl || '').trim();
-    const kind = req.body?.kind === 'embedding' ? 'embedding' : 'chat';
+    const { provider, apiKey, baseUrl, kind } = parseProviderTestBody(req.body);
 
     if (provider !== 'openai-compatible') {
       return res.status(400).json({ ok: false, error: 'Model lists come from OpenAI-compatible services.' });
@@ -1356,50 +1360,26 @@ async function startServer() {
   // Curate daily digest from live feeds using configured provider adapters or deterministic ranking
   app.post('/api/curate', rateLimit('curate', 30), requestBudget('Building the digest', 100_000), async (req, res) => {
     try {
-      const { sources: clientSources, signals, readingStats, serendipityDial = 30, itemCount = 6 } = req.body;
-      const requestedProvider = typeof req.body.provider === 'string' ? req.body.provider : 'deterministic';
+      const body = parseCurateBody(req.body);
+      const { sources: clientSources, signals, readingStats, serendipityDial, itemCount, feedback: feedbackExamples } = body;
+      const requestedProvider = body.provider;
       const provider = requestedProvider === 'openai' ? 'openai-compatible' : requestedProvider;
-      const clientApiKey = typeof req.body.apiKey === 'string' ? req.body.apiKey : '';
-      const clientBaseUrl = typeof req.body.baseUrl === 'string' ? req.body.baseUrl.trim() : '';
-      const clientModel = typeof req.body.model === 'string' ? req.body.model.trim() : '';
-      const requestedEmbeddingProvider = typeof req.body.embeddingProvider === 'string' ? req.body.embeddingProvider : 'none';
-      const embeddingProvider = ['none', 'gemini', 'openai-compatible'].includes(requestedEmbeddingProvider)
-        ? requestedEmbeddingProvider
-        : 'none';
+      const clientApiKey = body.apiKey;
+      const clientBaseUrl = body.baseUrl;
+      const clientModel = body.model;
+      const embeddingProvider = body.embeddingProvider;
       const embeddingConfig = {
         provider: embeddingProvider,
-        apiKey: (typeof req.body.embeddingApiKey === 'string' ? req.body.embeddingApiKey.trim() : '') ||
-          (embeddingProvider === provider ? clientApiKey.trim() : ''),
-        baseUrl: (typeof req.body.embeddingBaseUrl === 'string' ? req.body.embeddingBaseUrl.trim() : '') ||
-          (embeddingProvider === provider ? clientBaseUrl : ''),
-        model: typeof req.body.embeddingModel === 'string' ? req.body.embeddingModel.trim() : '',
+        apiKey: body.embeddingApiKey || (embeddingProvider === provider ? clientApiKey : ''),
+        baseUrl: body.embeddingBaseUrl || (embeddingProvider === provider ? clientBaseUrl : ''),
+        model: body.embeddingModel,
       };
-      const feedbackExamples: SemanticVoteExample[] =
-        Array.isArray(req.body.feedback)
-          ? req.body.feedback
-              .filter((entry: any) => entry && typeof entry.id === 'string' &&
-                (entry.vote === 'like' || entry.vote === 'dislike') &&
-                typeof entry.title === 'string' && typeof entry.text === 'string' &&
-                Number.isFinite(entry.timestamp))
-              .slice(-40)
-              .map((entry: any) => ({
-                id: entry.id.slice(0, 200),
-                vote: entry.vote,
-                title: entry.title.slice(0, 300),
-                text: entry.text.slice(0, 3000),
-                timestamp: entry.timestamp,
-                source: typeof entry.source === 'string' ? entry.source.slice(0, 120) : undefined,
-                folder: typeof entry.folder === 'string' ? entry.folder.slice(0, 120) : undefined,
-              }))
-          : [];
 
-      const wantsFreshDigest = Boolean(req.body.fresh);
-      const seed = typeof req.body.seed === 'string' || typeof req.body.seed === 'number'
-        ? String(req.body.seed)
-        : String(Date.now());
+      const wantsFreshDigest = body.fresh;
+      const seed = body.seed;
 
-      const activeSources = Array.isArray(clientSources) && clientSources.length > 0
-        ? clientSources.filter((s: any) => s.status !== 'failing')
+      const activeSources = clientSources.length > 0
+        ? clientSources.filter(s => s.status !== 'failing')
         : DEFAULT_FEEDS;
 
       // 1. Fetch live articles from candidate sources in parallel.
@@ -1462,14 +1442,8 @@ async function startServer() {
         candidatePool.map((item: any) => String(item.source || '').trim().toLowerCase()).filter(Boolean)
       ).size;
 
-      const moreTopics: string[] = Array.isArray(signals?.moreTopics)
-        ? signals.moreTopics
-        : Array.isArray(signals?.more) ? signals.more : [];
-      const lessTopics: string[] = Array.isArray(signals?.lessTopics)
-        ? signals.lessTopics
-        : Array.isArray(signals?.less) ? signals.less : [];
-      const moreIds: string[] = Array.isArray(signals?.moreIds) ? signals.moreIds : [];
-      const lessIds: string[] = Array.isArray(signals?.lessIds) ? signals.lessIds : [];
+      // The body parser has already turned these into string lists and nothing else.
+      const { moreTopics, lessTopics, moreIds, lessIds } = signals;
       // Declared interests match whole-word and case-insensitively; category labels are checked
       // exactly first, so a chip named "Art" never fires on "artificial".
       const normalizeInterestLabel = (value: string): string =>
@@ -1915,7 +1889,7 @@ CURATION RULES:
   // Adding a source now proves the URL serves a feed before the reader is told it worked. An
   // imported file is held to the same proof, so a subscription that was never read cannot land.
   app.post('/api/check-feed', rateLimit('check-feed', 30), async (req, res) => {
-    const feedUrl = String(req.body?.feedUrl || '').trim();
+    const { feedUrl } = parseCheckFeedBody(req.body);
     if (!feedUrl) {
       res.status(400).json({ ok: false, error: 'No feed URL given' });
       return;
@@ -1973,7 +1947,7 @@ CURATION RULES:
   // extractor and its 24-hour cache are the ones curation already uses, so a story fetched for
   // the digest costs nothing here.
   app.post('/api/article-text', rateLimit('article-text', 60), async (req, res) => {
-    const target = typeof req.body?.url === 'string' ? req.body.url.trim().slice(0, 2000) : '';
+    const { url: target } = parseArticleTextBody(req.body);
     res.setHeader('Cache-Control', 'no-store');
     if (!target) {
       res.status(400).json({ error: 'A url is required' });

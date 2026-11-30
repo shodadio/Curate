@@ -2,11 +2,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  parseArticleTextBody,
+  parseCheckFeedBody,
+  parseCurateBody,
   parseFeedStreamBody,
   parseProviderTestBody,
   readBody,
   readBoolean,
+  readCurateFeedback,
+  readCurateSignals,
+  readNumber,
+  readReadingStats,
   readString,
+  readStringList,
 } from '../lib/requestBody.ts';
 
 test('a body that is not an object reads as empty rather than throwing', () => {
@@ -94,4 +102,61 @@ test('a provider test names its kind and trims what it was given', () => {
 test('an unknown provider test kind reads as a chat test', () => {
   assert.equal(parseProviderTestBody({ kind: 'something-else' }).kind, 'chat');
   assert.equal(parseProviderTestBody({}).kind, 'chat');
+});
+
+test('a number is clamped into range, and anything that is not one falls back', () => {
+  assert.equal(readNumber('50', 30, 0, 100), 50);
+  assert.equal(readNumber(250, 30, 0, 100), 100);
+  assert.equal(readNumber(-5, 30, 0, 100), 0);
+  assert.equal(readNumber('lots', 30, 0, 100), 30);
+  assert.equal(readNumber(undefined, 6, 1, 20), 6);
+});
+
+test('a list of labels keeps strings only, shortened and capped', () => {
+  assert.deepEqual(readStringList([' a ', 42, '', 'b']), ['a', 'b']);
+  assert.deepEqual(readStringList(['abcd'], 1, 2), ['ab']);
+});
+
+test('a feed check and an article read take one address each', () => {
+  assert.deepEqual(parseCheckFeedBody({ feedUrl: ' https://example.com/feed ' }), { feedUrl: 'https://example.com/feed' });
+  assert.deepEqual(parseCheckFeedBody({}), { feedUrl: '' });
+  assert.deepEqual(parseArticleTextBody({ url: ' https://example.com/a ' }), { url: 'https://example.com/a' });
+  assert.deepEqual(parseArticleTextBody({ url: 42 }), { url: '' });
+});
+
+test('a curate body gets the defaults when the caller sends nothing', () => {
+  const body = parseCurateBody(undefined, 1_700_000_000_000);
+  assert.equal(body.provider, 'deterministic');
+  assert.equal(body.serendipityDial, 30);
+  assert.equal(body.itemCount, 6);
+  assert.equal(body.embeddingProvider, 'none');
+  assert.equal(body.fresh, false);
+  assert.equal(body.seed, '1700000000000');
+  assert.deepEqual(body.sources, []);
+  assert.deepEqual(body.feedback, []);
+});
+
+test('a curate body keeps its dial and its story count inside the range the screen offers', () => {
+  const body = parseCurateBody({ serendipityDial: 250, itemCount: 0 });
+  assert.equal(body.serendipityDial, 100);
+  assert.equal(body.itemCount, 1);
+});
+
+test('only a vote that names its story and its time is kept', () => {
+  const feedback = readCurateFeedback([
+    { id: 'a', vote: 'like', title: 'A', text: 'Body', timestamp: 5 },
+    { id: '', vote: 'like', title: 'B', text: 'Body', timestamp: 5 },
+    { id: 'c', vote: 'meh', title: 'C', text: 'Body', timestamp: 5 },
+    { id: 'd', vote: 'dislike', title: 'D', text: 'Body', timestamp: 'later' },
+  ]);
+  assert.deepEqual(feedback.map(entry => entry.id), ['a']);
+});
+
+test('signals and finished-reading marks are kept to the shapes the ranking reads', () => {
+  assert.deepEqual(readCurateSignals({ more: [' Space '], lessIds: [7, 'x'] }), {
+    moreTopics: ['Space'], lessTopics: [], moreIds: [], lessIds: ['x'],
+  });
+  assert.deepEqual(readReadingStats({ a: { finished: true }, b: { finished: 'yes' }, c: 'nope' }), {
+    a: { finished: true },
+  });
 });
