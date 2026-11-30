@@ -1,14 +1,17 @@
 // Read-aloud choices that outlive a session: which engine speaks, which voice, and what to
 // say about a downloaded voice. Kept apart from the screen so the wording can be tested.
+import type { KokoroDevice, KokoroVoice } from './kokoroVoices';
+import { kokoroDownloadMb } from './kokoroVoices';
 import type { PiperVoice } from './piperVoices';
 
-// The device's own voice, or a voice downloaded once and kept on the device.
-export type SpeechEngine = 'device' | 'piper';
+// The device's own voice, or a neural voice loaded once and kept: Piper's small downloaded model,
+// or Kokoro's much better and much larger one.
+export type SpeechEngine = 'device' | 'piper' | 'kokoro';
 
-export type PiperDownloadStatus = 'idle' | 'checking' | 'downloading' | 'ready' | 'unsupported' | 'error';
+export type VoiceDownloadStatus = 'idle' | 'checking' | 'downloading' | 'ready' | 'unsupported' | 'error';
 
-export interface PiperDownloadState {
-  status: PiperDownloadStatus;
+export interface VoiceDownloadState {
+  status: VoiceDownloadStatus;
   progress: number;
   error?: string;
 }
@@ -37,14 +40,15 @@ export type SpeechPositions = Record<string, SpeechPosition>;
 
 export const SPEECH_ENGINE_STORAGE_KEY = 'curator_speech_engine';
 export const SPEECH_PIPER_VOICE_STORAGE_KEY = 'curator_speech_piper_voice';
+export const SPEECH_KOKORO_VOICE_STORAGE_KEY = 'curator_speech_kokoro_voice';
 
 // Whether the next piece starts on the device voice: the run already stepped aside from the
 // chosen voice (it refused an earlier piece, and retrying a dead key at every article is the
-// stutter that kept breaking the run), or the downloaded voice was never fetched. A fresh tap
-// on Listen always retries the chosen voice, so a key fixed mid-run comes back on the next
+// stutter that kept breaking the run), or the neural voice was never loaded. A fresh tap on
+// Listen always retries the chosen voice, so a failed voice fixed mid-run comes back on the next
 // piece the reader starts themselves.
-export function carrySpeechFallback(keepFallback: boolean, engine: SpeechEngine, piperReady: boolean): boolean {
-  return keepFallback || (engine === 'piper' && !piperReady);
+export function carrySpeechFallback(keepFallback: boolean, engine: SpeechEngine, neuralReady: boolean): boolean {
+  return keepFallback || (engine !== 'device' && !neuralReady);
 }
 
 function validSpeechPosition(value: unknown): SpeechPosition | null {
@@ -128,7 +132,7 @@ export function nextUnreadPieces(
 }
 
 // What the reader is told about the downloaded voice, in every state it can be in.
-export function piperStatusLabel(state: PiperDownloadState, voice: PiperVoice): string {
+export function piperStatusLabel(state: VoiceDownloadState, voice: PiperVoice): string {
   switch (state.status) {
     case 'checking':
       return 'Checking this device…';
@@ -142,5 +146,25 @@ export function piperStatusLabel(state: PiperDownloadState, voice: PiperVoice): 
       return state.error || 'The download did not finish.';
     default:
       return 'Not downloaded yet — the device voice reads aloud until it is.';
+  }
+}
+
+// What the reader is told about Kokoro, in every state it can be in. It keeps itself for the
+// session rather than in this origin's files, so "loaded" is the honest word, and the backend it
+// landed on decides whether a reading can keep up.
+export function kokoroStatusLabel(state: VoiceDownloadState, voice: KokoroVoice, device: KokoroDevice | null): string {
+  switch (state.status) {
+    case 'checking':
+      return 'Checking this device…';
+    case 'downloading':
+      return `Loading Kokoro — ${Math.round(state.progress * 100)}%. Keep this page open.`;
+    case 'ready':
+      return device === 'webgpu'
+        ? `Ready: ${voice.label} on the graphics card. Fast enough to keep a reading going.`
+        : `Ready: ${voice.label} on the processor — slower than a reading, so expect pauses.`;
+    case 'error':
+      return state.error || 'The Kokoro voice did not load.';
+    default:
+      return `Not loaded yet — the first reading fetches about ${kokoroDownloadMb(device)} MB and keeps it.`;
   }
 }

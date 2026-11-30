@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pcm16ToWavBytes, silentWavDataUri, trimSilenceWav } from '../lib/wav.ts';
 import { PIPER_DEFAULT_VOICE_ID, PIPER_VOICES, findPiperVoice, piperDownloadMb } from '../lib/piperVoices.ts';
-import { carrySpeechFallback, piperStatusLabel } from '../lib/readAloud.ts';
+import { KOKORO_DEFAULT_VOICE_ID, KOKORO_VOICES, findKokoroVoice, kokoroDownloadMb } from '../lib/kokoroVoices.ts';
+import { carrySpeechFallback, kokoroStatusLabel, piperStatusLabel } from '../lib/readAloud.ts';
 
 const ascii = (bytes: Uint8Array, offset: number, length: number) =>
   String.fromCharCode(...bytes.subarray(offset, offset + length));
@@ -117,5 +118,34 @@ test('a piece that follows a refused one stays on the device voice for the rest 
   assert.equal(carrySpeechFallback(false, 'device', true), false);
   assert.equal(carrySpeechFallback(false, 'piper', false), true);
   assert.equal(carrySpeechFallback(false, 'piper', true), false);
+  // Kokoro steps aside for the same reason, and carries over the same way
+  assert.equal(carrySpeechFallback(false, 'kokoro', false), true);
+  assert.equal(carrySpeechFallback(false, 'kokoro', true), false);
+  assert.equal(carrySpeechFallback(true, 'kokoro', true), true);
+});
+
+test('a Kokoro voice that is no longer offered falls back to the default', () => {
+  const heart = findKokoroVoice(KOKORO_DEFAULT_VOICE_ID);
+  assert.equal(heart.id, 'af_heart');
+  assert.equal(findKokoroVoice('zz_nobody').id, KOKORO_DEFAULT_VOICE_ID);
+  for (const voice of KOKORO_VOICES) {
+    assert.ok(voice.label.length > 0);
+    assert.ok(voice.accent.length > 0);
+  }
+  // The same weights in two sizes: the processor's copy is the smaller one
+  assert.ok(kokoroDownloadMb('webgpu') > kokoroDownloadMb('wasm'));
+  assert.equal(kokoroDownloadMb('wasm'), 110);
+  assert.equal(kokoroDownloadMb(null), kokoroDownloadMb('wasm'));
+});
+
+test('Kokoro says what it is doing, and which backend it landed on', () => {
+  const emma = findKokoroVoice('bf_emma');
+  assert.match(kokoroStatusLabel({ status: 'idle', progress: 0 }, emma, null), /110 MB/);
+  assert.match(kokoroStatusLabel({ status: 'downloading', progress: 0.42 }, emma, null), /42%/);
+  assert.match(kokoroStatusLabel({ status: 'ready', progress: 1 }, emma, 'webgpu'), /graphics card/);
+  assert.match(kokoroStatusLabel({ status: 'ready', progress: 1 }, emma, 'wasm'), /processor/);
+  // A failure shows the browser's own reason rather than a generic apology
+  assert.equal(kokoroStatusLabel({ status: 'error', progress: 0, error: 'No space left' }, emma, null), 'No space left');
+  assert.equal(kokoroStatusLabel({ status: 'error', progress: 0 }, emma, null), 'The Kokoro voice did not load.');
 });
 
