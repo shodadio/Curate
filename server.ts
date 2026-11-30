@@ -43,6 +43,26 @@ import { findVideoEmbed, videoEmbedFromUrl, type VideoEmbed } from './lib/videoE
 import { apifyCandidatesFromDataset, apifySearchInput, apifySearchUrl } from './lib/apifySearch';
 import { normalizeModelCatalog } from './lib/modelCatalog';
 import { applePodcastFeedUrl, commonFeedPathCandidates, ensureHttpProtocol, extractAlternateFeedsFromHtml, podcastSeriesName, samePodcastName } from './lib/feedDiscovery';
+import { createFeedFetcher } from './lib/feedFetching';
+import {
+  getProviderJson,
+  parseModelJson,
+  postAnthropicMessage,
+  postProviderJson,
+  providerEndpoint,
+  readOpenAIChatText,
+  type ProviderRequestConfig,
+} from './lib/providerAdapters';
+import {
+  ICON_SHARP_EDGE,
+  faviconHostCandidates,
+  iconEdge,
+  isFaviconDomain,
+  parseIconLinks,
+  parseManifestIconLinks,
+  pickIcon,
+  type SourceIcon,
+} from './lib/favicon';
 
 dotenv.config();
 
@@ -153,118 +173,6 @@ function requestBudget(label: string, ms: number) {
   };
 }
 
-interface ProviderRequestConfig {
-  apiKey: string;
-  baseUrl: string;
-  model: string;
-}
-
-function providerEndpoint(baseUrl: string, route: string): string {
-  const url = new URL(baseUrl.trim());
-  if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
-    throw new Error('Provider base URL must be an HTTPS URL without credentials, query parameters, or a fragment.');
-  }
-  url.pathname = `${url.pathname.replace(/\/+$/, '')}/${route}`;
-  return url.toString();
-}
-
-async function requestProviderJson(
-  method: 'GET' | 'POST',
-  targetUrl: string,
-  headers: Record<string, string>,
-  body?: unknown,
-  timeoutMs = 30000,
-  signal?: AbortSignal,
-): Promise<any> {
-  const url = await assertPublicHttpUrl(targetUrl);
-  if (url.protocol !== 'https:') throw new Error('AI provider endpoints must use HTTPS.');
-
-  return new Promise((resolve, reject) => {
-    const req = https.request({
-      protocol: url.protocol,
-      hostname: url.hostname.replace(/^\[|\]$/g, ''),
-      port: url.port || 443,
-      path: `${url.pathname}${url.search}`,
-      method,
-      lookup: guardedLookup as unknown as net.LookupFunction,
-      headers: method === 'POST' ? { 'Content-Type': 'application/json', ...headers } : headers,
-    }, (res) => {
-      const status = res.statusCode || 0;
-      let text = '';
-      let size = 0;
-      res.setEncoding('utf8');
-      res.on('data', (chunk: string) => {
-        size += Buffer.byteLength(chunk);
-        if (size > 2 * 1024 * 1024) {
-          res.destroy(new Error('AI provider response exceeded the 2 MB limit.'));
-          return;
-        }
-        text += chunk;
-      });
-      res.on('end', () => {
-        if (status < 200 || status >= 300) {
-          reject(new Error(`AI provider error: ${status} ${text.slice(0, 1000)}`));
-          return;
-        }
-        try {
-          resolve(JSON.parse(text));
-        } catch {
-          reject(new Error('AI provider returned invalid JSON.'));
-        }
-      });
-      res.on('error', reject);
-    });
-
-    req.setTimeout(timeoutMs, () => req.destroy(new Error('AI provider request timed out.')));
-    req.on('error', reject);
-    const abortRequest = () => req.destroy(new Error('AI provider request aborted.'));
-    const removeAbortListener = () => signal?.removeEventListener('abort', abortRequest);
-    req.once('close', removeAbortListener);
-    if (signal?.aborted) {
-      abortRequest();
-      return;
-    }
-    signal?.addEventListener('abort', abortRequest, { once: true });
-    req.end(body === undefined ? undefined : JSON.stringify(body));
-  });
-}
-
-const postProviderJson = (
-  targetUrl: string,
-  headers: Record<string, string>,
-  body: unknown,
-  timeoutMs?: number,
-  signal?: AbortSignal,
-) => requestProviderJson('POST', targetUrl, headers, body, timeoutMs, signal);
-
-const getProviderJson = (targetUrl: string, headers: Record<string, string>) =>
-  requestProviderJson('GET', targetUrl, headers);
-
-function parseModelJson(text: string): any {
-  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  const candidate = (fenced ? fenced[1] : text).trim();
-  try {
-    return JSON.parse(candidate);
-  } catch {
-    const array = candidate.match(/\[[\s\S]*\]/);
-    const object = candidate.match(/\{[\s\S]*\}/);
-    const recovered = array?.[0] || object?.[0];
-    if (recovered) return JSON.parse(recovered);
-    throw new Error('AI provider did not return valid JSON.');
-  }
-}
-
-// The reply text of an OpenAI-style chat completion, whether the provider returns a
-// plain string or an array of content parts.
-const readOpenAIChatText = (data: any): string => {
-  const content = data?.choices?.[0]?.message?.content;
-  return typeof content === 'string'
-    ? content
-    : Array.isArray(content)
-      ? content.map((part: any) => typeof part?.text === 'string' ? part.text : '').join('')
-      : '';
-};
-
 async function callOpenAICompatible(config: ProviderRequestConfig, prompt: string): Promise<any> {
   const data = await postProviderJson(
     providerEndpoint(config.baseUrl, 'chat/completions'),
@@ -281,42 +189,10 @@ async function callOpenAICompatible(config: ProviderRequestConfig, prompt: strin
   return parseModelJson(text);
 }
 
-async function postAnthropicMessage(
-  apiKey: string,
-  prompt: string,
-  model: string,
-  maxTokens: number,
-): Promise<string> {
-  const resp = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-api-key': apiKey,
-      'anthropic-version': '2023-06-01'
-    },
-    body: JSON.stringify({
-      model,
-      max_tokens: maxTokens,
-      messages: [{ role: 'user', content: prompt }]
-    })
-  });
-  if (!resp.ok) {
-    const errText = await resp.text();
-    throw new Error(`Anthropic API error: ${resp.status} ${errText}`);
-  }
-  const data = await resp.json();
-  recordModelUsage({
-    input: data?.usage?.input_tokens,
-    cachedInput: data?.usage?.cache_read_input_tokens,
-    output: data?.usage?.output_tokens,
-  });
-  const text = data.content?.[0]?.text;
-  if (typeof text !== 'string') throw new Error('Anthropic returned no message content.');
-  return text;
-}
-
 async function callAnthropic(apiKey: string, prompt: string, model: string): Promise<any> {
-  return parseModelJson(await postAnthropicMessage(apiKey, prompt, model, 4096));
+  const { text, usage } = await postAnthropicMessage(apiKey, prompt, model, 4096);
+  recordModelUsage(usage);
+  return parseModelJson(text);
 }
 
 interface PageResponse {
@@ -818,98 +694,6 @@ async function startServer() {
     }
   };
 
-  // Cards draw a source icon at about 36 pixels, which is 72 device pixels on a retina screen.
-  // A 16×16 favicon has to be upscaled to get there, which is what left some cards looking
-  // blurry, so an icon is only taken as-is when it clears this edge. SVG has no fixed size and
-  // counts as sharp; a format we cannot measure (WebP, say) is kept rather than guessed at.
-  const ICON_SHARP_EDGE = 64;
-
-  const iconEdge = (body: Buffer, type: string): number => {
-    if (/svg/i.test(type)) return Number.POSITIVE_INFINITY;
-    if (body.length >= 24 && body.subarray(1, 4).toString('ascii') === 'PNG') {
-      return Math.min(body.readUInt32BE(16), body.readUInt32BE(20));
-    }
-    // An .ico is a directory of several sizes; the largest is the one a browser picks.
-    if (body.length >= 22 && body.readUInt16LE(0) === 0 && body.readUInt16LE(2) === 1) {
-      const count = body.readUInt16LE(4);
-      let largest = 0;
-      for (let index = 0; index < count && 6 + index * 16 + 2 <= body.length; index += 1) {
-        const width = body[6 + index * 16] || 256;
-        const height = body[6 + index * 16 + 1] || 256;
-        largest = Math.max(largest, Math.min(width, height));
-      }
-      return largest;
-    }
-    if (body.length >= 10 && /^GIF8[79]a$/.test(body.subarray(0, 6).toString('ascii'))) {
-      return Math.min(body.readUInt16LE(6), body.readUInt16LE(8));
-    }
-    if (body.length >= 4 && body[0] === 0xff && body[1] === 0xd8) {
-      let offset = 2;
-      while (offset + 9 < body.length) {
-        if (body[offset] !== 0xff) {
-          offset += 1;
-          continue;
-        }
-        const marker = body[offset + 1];
-        if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
-          return Math.min(body.readUInt16BE(offset + 7), body.readUInt16BE(offset + 5));
-        }
-        offset += 2 + body.readUInt16BE(offset + 2);
-      }
-    }
-    return Number.POSITIVE_INFINITY;
-  };
-
-  // A site that ships a 16×16 favicon usually still declares a bigger one — an apple-touch-icon
-  // or a 192-pixel PNG — on its own home page. Reading those declarations is what makes the
-  // card sharp without asking a third party for a logo.
-  const parseIconLinks = (html: string, baseUrl: string): string[] => {
-    const scored: Array<{ href: string; score: number }> = [];
-    for (const tag of html.match(/<link\b[^>]*>/gi) || []) {
-      const rel = (/(?:\brel\s*=\s*["']([^"']*)["'])/i.exec(tag)?.[1] || '').toLowerCase();
-      const href = /(?:\bhref\s*=\s*["']([^"']+)["'])/i.exec(tag)?.[1];
-      if (!href || !/\b(?:apple-touch-icon|icon)\b/.test(rel)) continue;
-      let resolved: URL;
-      try {
-        resolved = new URL(href.replace(/&amp;/gi, '&'), baseUrl);
-      } catch {
-        continue;
-      }
-      if (resolved.protocol !== 'http:' && resolved.protocol !== 'https:') continue;
-      const sizes = /\bsizes\s*=\s*["']([^"']*)["']/i.exec(tag)?.[1] || '';
-      let score = Math.max(0, ...[...sizes.matchAll(/(\d+)\s*[x×]\s*(\d+)/gi)].map(match => Number(match[1])));
-      if (/apple-touch-icon/.test(rel)) score = Math.max(score, /precomposed/.test(rel) ? 150 : 180);
-      if (/\.svg(?:[?#]|$)/i.test(resolved.pathname)) score = Math.max(score, 120);
-      scored.push({ href: resolved.toString(), score });
-    }
-    return scored.sort((a, b) => b.score - a.score).map(entry => entry.href);
-  };
-
-  interface WebAppManifest {
-    icons?: Array<{ src?: unknown; sizes?: unknown; type?: unknown }>;
-  }
-
-  // Plenty of sites keep their real sizes in the web app manifest, which the page only links to.
-  const parseManifestIconLinks = (manifest: WebAppManifest, baseUrl: string): string[] => {
-    if (!Array.isArray(manifest?.icons)) return [];
-    const scored: Array<{ href: string; score: number }> = [];
-    for (const icon of manifest.icons) {
-      const src = typeof icon?.src === 'string' ? icon.src : '';
-      if (!src) continue;
-      let resolved: URL;
-      try {
-        resolved = new URL(src, baseUrl);
-      } catch {
-        continue;
-      }
-      if (resolved.protocol !== 'http:' && resolved.protocol !== 'https:') continue;
-      const declared = Math.max(0, ...[...String(icon.sizes || '').matchAll(/(\d+)\s*[x×]\s*(\d+)/gi)].map(match => Number(match[1])));
-      const scalable = /svg/i.test(String(icon.type || '')) || /\.svg(?:[?#]|$)/i.test(resolved.pathname);
-      scored.push({ href: resolved.toString(), score: declared || (scalable ? 512 : 0) });
-    }
-    return scored.sort((a, b) => b.score - a.score).slice(0, 3).map(entry => entry.href);
-  };
-
   const fetchDeclaredIcon = async (host: string): Promise<{ body: Buffer; type: string } | null> => {
     let page;
     try {
@@ -962,13 +746,6 @@ async function startServer() {
     return null;
   };
 
-  // A feed host is usually not the publishing host — feeds.arstechnica.com carries no icon
-  // while arstechnica.com does — so each name is also tried as its parent domain.
-  const faviconCandidates = (domain: string): string[] => {
-    const labels = domain.split('.');
-    return labels.length > 2 ? [domain, labels.slice(-2).join('.')] : [domain];
-  };
-
   app.get('/api/favicon', rateLimit('favicon', 400), async (req, res) => {
     const domain = String(req.query.domain || '')
       .trim()
@@ -977,7 +754,7 @@ async function startServer() {
       .replace(/\/.*$/, '');
     // A real hostname: dot-separated labels and an alphabetic TLD. Rejects '..', 'localhost'
     // and anything path-like before it can reach the upstream fetch.
-    if (!/^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/.test(domain)) {
+    if (!isFaviconDomain(domain)) {
       res.status(400).json({ error: 'Invalid domain' });
       return;
     }
@@ -996,8 +773,7 @@ async function startServer() {
       return;
     }
     try {
-      type SourceIcon = { body: Buffer; type: string };
-      const candidates = faviconCandidates(domain);
+      const candidates = faviconHostCandidates(domain);
       // Cheapest source first, and only a sharp icon stops the search: Google's service hands
       // back whatever size the site actually has, so a 16×16 answer is a reason to look at the
       // site's own declared icons rather than a reason to stop.
@@ -1007,24 +783,8 @@ async function startServer() {
         ...candidates.map(candidate => () => fetchWellKnownTouchIcon(candidate)),
         ...candidates.map(candidate => () => fetchIconBytes(`https://${candidate}/favicon.ico`)),
       ];
-      let icon: SourceIcon | null = null;
-      let fallback: SourceIcon | null = null;
-      let fallbackEdge = -1;
-      for (const attempt of attempts) {
-        const next = await attempt();
-        if (!next) continue;
-        const edge = iconEdge(next.body, next.type);
-        if (edge > fallbackEdge) {
-          fallback = next;
-          fallbackEdge = edge;
-        }
-        if (edge >= ICON_SHARP_EDGE) {
-          icon = next;
-          break;
-        }
-      }
       // Nothing sharp exists: a small icon still beats bare initials.
-      if (!icon) icon = fallback;
+      const icon = await pickIcon(attempts);
       if (!icon) throw new Error('unusable favicon');
       if (faviconCache.size >= FAVICON_CACHE_MAX) {
         const oldest = faviconCache.keys().next().value;
@@ -1086,7 +846,9 @@ async function startServer() {
 
   // "Test API": one minimal request with the settings shown in the app, so a wrong key,
   // URL or model surfaces in Settings instead of silently falling back during a digest.
-  app.post('/api/test-provider', rateLimit('test-provider', 10), async (req, res) => {
+  // The slowest thing here is the provider call itself: the Anthropic path gives up after 60
+  // seconds, so the budget sits just beyond it rather than cutting a slow but real answer.
+  app.post('/api/test-provider', rateLimit('test-provider', 10), requestBudget('Testing the API', 65_000), async (req, res) => {
     const started = Date.now();
     const kind = req.body?.kind === 'embedding' ? 'embedding' : 'chat';
     const provider = String(req.body?.provider || '').trim();
@@ -1118,7 +880,9 @@ async function startServer() {
         if (provider === 'anthropic') {
           if (!apiKey) throw new Error('Add an Anthropic API key first.');
           const model = requestedModel || 'claude-3-5-sonnet-20241022';
-          const reply = (await postAnthropicMessage(apiKey, pingPrompt, model, 16)).trim();
+          const { text: anthropicText, usage: anthropicUsage } = await postAnthropicMessage(apiKey, pingPrompt, model, 16);
+          recordModelUsage(anthropicUsage);
+          const reply = anthropicText.trim();
           return res.json({ ok: true, provider, model, latencyMs: Date.now() - started, reply });
         }
 
@@ -1310,221 +1074,19 @@ async function startServer() {
     }
   });
 
-  // In-memory feed cache with 5-minute TTL to keep requests snappy
-  interface FeedCacheEntry {
-    timestamp: number;
-    items: any[];
-  }
-  const feedCache = new Map<string, FeedCacheEntry>();
-  const FEED_CACHE_TTL = 5 * 60 * 1000;
-  const normalizeFeedCategories = (raw: unknown, folder: string): string[] => {
-    const labels = Array.isArray(raw) ? raw : [];
-    const seen = new Set<string>();
-    const categories: string[] = [];
-    for (const value of labels) {
-      if (typeof value !== 'string') continue;
-      const label = value.replace(/\s+/g, ' ').trim().slice(0, 40);
-      const key = label.toLowerCase();
-      if (!label || seen.has(key)) continue;
-      seen.add(key);
-      categories.push(label);
-    }
-    return Array.isArray(raw) ? categories : [folder || 'General'];
-  };
-
   // DEFAULT_FEEDS comes from src/defaultFeeds.ts, the same list the client seeds its library
   // with, so a first-run digest draws on exactly what the server falls back to.
 
-  // Relative only while it is genuinely today; everything older carries the full date and year,
-  // matching the "Built … · Nov 17, 2026" line on the digest. Hours alone were wrong: at 1am a
-  // story from 9am yesterday is 16 hours old but still says "Today".
-  const formatPublishDate = (dateStr: string): string => {
-    try {
-      const d = new Date(dateStr);
-      if (isNaN(d.getTime())) return dateStr || 'Recently';
-      const now = new Date();
-      const diffMins = Math.floor((now.getTime() - d.getTime()) / 60000);
-      if (d.toDateString() === now.toDateString() && diffMins >= 0) {
-        return diffMins < 60
-          ? `Today · ${Math.max(1, diffMins)}m ago`
-          : `Today · ${Math.floor(diffMins / 60)}h ago`;
-      }
-      return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-    } catch {
-      return 'Recently';
-    }
-  };
-
-  const parseFeedItems = (xml: string, sourceTitle: string, folder: string, baseUrl: string, categories: string[]): any[] => {
-    const items: any[] = [];
-    const feedDescription = parseFeedChannelDescription(xml) || directorySummaryForSiteUrl(baseUrl);
-    const regex = /<(?:item|entry)\b[^>]*>([\s\S]*?)<\/(?:item|entry)>/gi;
-    let m: RegExpExecArray | null;
-
-    while ((m = regex.exec(xml)) !== null && items.length < 15) {
-      const block = m[1];
-      const titleMatch = block.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-      const title = cleanHtml(titleMatch ? titleMatch[1] : 'Untitled');
-      if (!title || title.length < 2) continue;
-
-      let link = '';
-      const linkHrefMatch = block.match(/<link\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>/i);
-      if (linkHrefMatch && linkHrefMatch[1]) {
-        link = linkHrefMatch[1].trim();
-      } else {
-        const linkTagMatch = block.match(/<link[^>]*>([\s\S]*?)<\/link>/i);
-        if (linkTagMatch && linkTagMatch[1]) {
-          link = cleanHtml(linkTagMatch[1]).trim();
-        }
-      }
-      if (!link) {
-        const guidMatch = block.match(/<guid[^>]*>([\s\S]*?)<\/guid>/i) || block.match(/<id[^>]*>([\s\S]*?)<\/id>/i);
-        if (guidMatch && guidMatch[1] && guidMatch[1].startsWith('http')) {
-          link = cleanHtml(guidMatch[1]).trim();
-        }
-      }
-      // The feed's own address is only a fallback destination for an item that names no link.
-      // It is not the item's identity: using it for that gave every linkless story in a feed
-      // one shared id, so the copies collided in the stream and in the reader's history.
-      const storyLink = link;
-      if (!link && baseUrl) link = baseUrl;
-      // The item's address is rendered as a link, so it has to be a web address: a feed that
-      // hands over "javascript:…" is not followable, and a path without a leading slash
-      // ("2026/05/post.html") is relative to the feed, not to this app.
-      if (link && !/^https?:\/\//i.test(link)) {
-        try { link = new URL(link, baseUrl || undefined).toString(); } catch { link = ''; }
-      }
-      if (link && !/^https?:\/\//i.test(link)) link = '';
-
-      const dateMatch = block.match(/<(?:pubDate|published|updated|dc:date)[^>]*>([\s\S]*?)<\/(?:pubDate|published|updated|dc:date)>/i);
-      const rawDate = dateMatch ? cleanHtml(dateMatch[1]) : '';
-      // Some feeds publish a year-less date ("Sep 11"). Date() anchors those to 2001,
-      // which would file this year's posts below everything else, so pin the current year.
-      const dated = rawDate && !/\b\d{4}\b/.test(rawDate)
-        ? `${rawDate} ${new Date().getFullYear()}`
-        : rawDate;
-      const publishedAt = formatPublishDate(dated);
-      const publishedAtMs = dated ? new Date(dated).getTime() : NaN;
-      // The reader credits the writer; feeds that name nobody leave the publication to speak for it.
-      const author = parseFeedItemAuthor(block, sourceTitle);
-
-      const contentMatch = block.match(/<(?:content:encoded|content)[^>]*>([\s\S]*?)<\/(?:content:encoded|content)>/i);
-      const descMatch = block.match(/<description[^>]*>([\s\S]*?)<\/description>/i);
-      const summaryMatch = block.match(/<summary[^>]*>([\s\S]*?)<\/summary>/i);
-
-      const fullRaw = contentMatch ? contentMatch[1] : (descMatch ? descMatch[1] : (summaryMatch ? summaryMatch[1] : ''));
-      // The item's own address is the base for any relative link inside its body.
-      const cleanFull = htmlToReadableText(fullRaw, link);
-
-      const summaryRaw = summaryMatch ? summaryMatch[1] : (descMatch ? descMatch[1] : fullRaw);
-      let summary = trimSummaryFurniture(cleanHtml(summaryRaw));
-      if (summary.length > 280) {
-        summary = summary.slice(0, 277).replace(/\s+\S*$/, '') + '...';
-      }
-      if (!summary) {
-        summary = title;
-      }
-
-      let bannerImage: string | undefined;
-      // A feed that ships its video as an enclosure names it beside the image, so the same tags
-      // are read for both: the picture becomes the lead frame, the video becomes the player.
-      let enclosureVideoUrl = '';
-      const mediaTags = block.match(/<media:(?:content|thumbnail)\b[^>]*>/gi) || [];
-      for (const tag of mediaTags) {
-        const urlMatch = tag.match(/\burl\s*=\s*["']([^"']+)["']/i);
-        if (!urlMatch) continue;
-        if (!enclosureVideoUrl &&
-          (/\bmedium\s*=\s*["']video["']/i.test(tag) || /\btype\s*=\s*["']video\/[^"']+["']/i.test(tag))) {
-          enclosureVideoUrl = urlMatch[1];
-        }
-        const isImage = /<media:thumbnail\b/i.test(tag) ||
-          /\bmedium\s*=\s*["']image["']/i.test(tag) ||
-          /\btype\s*=\s*["']image\/[^"']+["']/i.test(tag) ||
-          /\.(?:avif|gif|jpe?g|png|webp)(?:[?#]|$)/i.test(urlMatch[1]);
-        if (isImage) {
-          bannerImage = urlMatch[1];
-          break;
-        }
-      }
-
-      if (!bannerImage) {
-        const enclosureMatch = block.match(/<enclosure\b[^>]*url\s*=\s*["']([^"']+)["'][^>]*type\s*=\s*["']image\/[^"']+["'][^>]*>/i) ||
-          block.match(/<enclosure\b[^>]*type\s*=\s*["']image\/[^"']+["'][^>]*url\s*=\s*["']([^"']+)["'][^>]*>/i);
-        if (enclosureMatch && enclosureMatch[1]) bannerImage = enclosureMatch[1];
-      }
-
-      if (!enclosureVideoUrl) {
-        const videoEnclosure = block.match(/<enclosure\b[^>]*url\s*=\s*["']([^"']+)["'][^>]*type\s*=\s*["']video\/[^"']+["'][^>]*>/i) ||
-          block.match(/<enclosure\b[^>]*type\s*=\s*["']video\/[^"']+["'][^>]*url\s*=\s*["']([^"']+)["'][^>]*>/i);
-        if (videoEnclosure && videoEnclosure[1]) enclosureVideoUrl = videoEnclosure[1];
-      }
-
-      if (!bannerImage) {
-        const imgMatch = fullRaw.match(/<img\b[^>]*src\s*=\s*["'](https?:\/\/[^"']+)["'][^>]*>/i);
-        if (imgMatch && imgMatch[1] && !imgMatch[1].includes('feedburner') && !imgMatch[1].includes('tracking') && !imgMatch[1].includes('spacer')) {
-          bannerImage = imgMatch[1];
-        }
-      }
-
-      // The item's own video: a player embedded in its body, an enclosure of type video, or — for
-      // a channel feed — the story's link being the video's own page. Only an address the reader
-      // can play is kept, so an article that merely links to a video stays a plain article.
-      const video: VideoEmbed | null = findVideoEmbed(fullRaw, link) ||
-        (enclosureVideoUrl ? videoEmbedFromUrl(enclosureVideoUrl, link) : null) ||
-        videoEmbedFromUrl(link);
-
-      const words = cleanFull.split(/\s+/).filter(Boolean).length;
-      const minutes = Math.max(2, Math.round(words / 200));
-      const readTime = `${minutes} min read`;
-      // A feed that ships only the opening of a piece leaves the reader looking cut off. Those
-      // pieces earn one page read; the full body replaces the teaser when the page gives it up.
-      const needsArticleFetch = Boolean(link) && (
-        articleLooksIncomplete({ url: link, fullText: cleanFull }) ||
-        /\b(?:continue reading|read more)\b/i.test(fullRaw)
-      );
-
-      // Every story gets an id of its own. The first scheme hashed only the opening of the
-      // link, so all of a publication's articles shared one id.
-      const id = storyIdFor(storyLink, title);
-
-      items.push({
-        id,
-        source: sourceTitle,
-        author: author || undefined,
-        sourceDescription: feedDescription || undefined,
-        folder: folder || 'General',
-        categories,
-        title,
-        summary,
-        readTime,
-        url: link,
-        fullText: cleanFull.length > 120
-          ? cleanFull
-          // A piece with a player is not missing its body: the video is the piece, so the reader
-          // gets the summary and the player instead of a line pointing at the video's own page.
-          : (video ? summary : (summary + '\n\n' + 'Read the complete article directly at: ' + link)),
-        // This text came from the current cleaner, so a reader holding it needs no refresh.
-        // Saves written by an older one lack the version and are read again once.
-        bodyCleanerVersion: ARTICLE_BODY_CLEANER_VERSION,
-        // The feed carried no body: a paid post, an image-only issue, or a feed of descriptions.
-        // Such a story only earns a slot in an edition if its page can be read, so the card is
-        // not one the reader cannot open.
-        stub: cleanFull.length <= 120,
-        // The feed's own body ended by offering the rest of the piece. The cleaner removes that
-        // line, so the excerpt alone can read as complete; the flag tells the reader there is
-        // more, and it fetches the page once when the piece is opened.
-        teaser: needsArticleFetch,
-        _needsArticleFetch: needsArticleFetch,
-        publishedAt,
-        publishedAtMs: Number.isFinite(publishedAtMs) ? publishedAtMs : undefined,
-        bannerImage,
-        video: video || undefined,
-        isOutOfBubble: false,
-        why: `From your ${sourceTitle} subscription.`
-      });
-    }
-    return items;
-  };
+  // Every read of a feed goes through one cache, so repeated requests for the same publication
+  // cost one network read inside the cache window. The fetching itself lives in
+  // lib/feedFetching.ts, where a test can hand it a fake page instead of a socket.
+  const feedFetcher = createFeedFetcher({
+    fetchPage: (feedUrl, timeoutMs) => fetchPublicPage(feedUrl, timeoutMs),
+    // The directory's own blurb for a publication whose feed and page carry none.
+    fallbackDescription: (url) => directorySummaryForSiteUrl(url),
+    onFetch: () => usageDelta({ feedFetches: 1 }),
+    onWarn: (message, error) => console.warn(message, error),
+  });
 
   interface ArticleTextCacheEntry {
     timestamp: number;
@@ -1719,36 +1281,14 @@ async function startServer() {
     });
   };
 
-  const fetchFeedWithStatus = async (
+  const fetchFeedWithStatus = (
     feedUrl: string,
     sourceTitle: string,
     folder: string,
     categories?: unknown,
     options: { force?: boolean } = {},
-  ): Promise<{ items: any[]; error?: string }> => {
-    if (!feedUrl) return { items: [], error: 'No feed URL set' };
-    const itemCategories = normalizeFeedCategories(categories, folder);
-    const cached = options.force ? undefined : feedCache.get(feedUrl);
-    if (cached && Date.now() - cached.timestamp < FEED_CACHE_TTL) {
-      return { items: cached.items.map(item => ({ ...item, categories: itemCategories })) };
-    }
-    try {
-      usageDelta({ feedFetches: 1 });
-      const page = await fetchPublicPage(feedUrl, 7000);
-      if (page && page.ok && page.text) {
-        const parsed = parseFeedItems(page.text, sourceTitle, folder, feedUrl, itemCategories);
-        if (parsed.length > 0) {
-          feedCache.set(feedUrl, { timestamp: Date.now(), items: parsed });
-          return { items: parsed };
-        }
-        return { items: [], error: 'No readable articles in the feed' };
-      }
-      return { items: [], error: `Feed responded with ${page?.status ?? 'an error'}` };
-    } catch (err: any) {
-      console.warn(`[FeedFetch] Failed to fetch feed for "${sourceTitle}" (${feedUrl}):`, err.message);
-      return { items: [], error: err?.message || 'Feed could not be reached' };
-    }
-  };
+  ): Promise<{ items: any[]; error?: string }> =>
+    feedFetcher.fetchFeed(feedUrl, sourceTitle, folder, categories, options);
 
   const fetchFeedArticles = async (feedUrl: string, sourceTitle: string, folder: string, categories?: unknown): Promise<any[]> =>
     (await fetchFeedWithStatus(feedUrl, sourceTitle, folder, categories)).items;
