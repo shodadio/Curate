@@ -80,7 +80,7 @@ test('manual export asks for a folder only once and reuses it', async () => {
   const originalWindow = browser.window;
   const originalIndexedDb = browser.indexedDB;
   const folder = { name: 'Backups' };
-  const written = fakeHandle();
+  const files = [fakeHandle(), fakeHandle()];
   let directoryPicks = 0;
   const starts: unknown[] = [];
   browser.window = {
@@ -90,7 +90,8 @@ test('manual export asks for a folder only once and reuses it', async () => {
     },
     showSaveFilePicker: async (options?: { startIn?: unknown }) => {
       starts.push(options?.startIn);
-      return written.handle;
+      // A save dialog returns a file to write; each export here is a separate file.
+      return files[starts.length - 1].handle;
     },
   } as typeof browser.window;
   browser.indexedDB = undefined;
@@ -103,7 +104,8 @@ test('manual export asks for a folder only once and reuses it', async () => {
     assert.deepEqual(second, { kind: 'saved', name: 'curator-backup.json' });
     assert.equal(directoryPicks, 1);
     assert.deepEqual(starts, [folder, folder]);
-    assert.equal(readBackupFile(written.text()).ok, true);
+    assert.equal(readBackupFile(files[0].text()).ok, true);
+    assert.equal(readBackupFile(files[1].text()).ok, true);
   } finally {
     browser.window = originalWindow;
     browser.indexedDB = originalIndexedDb;
