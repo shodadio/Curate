@@ -79,3 +79,12 @@ A finished report is just these blocks, in this order, with nothing added around
 - **Commit the footer fix** — it's finished and uncommitted, so it could be lost in the next pull.
 - *Optional:* test at 320px — cheap, but 360 is the narrowest common phone.
 ```
+
+
+## New feature work: route before coding
+
+Before writing code for any new feature or non-trivial change, call the Matt Pocock
+Skills router `ask-matt` (the `matt_pocock_skills__skill_ask_matt` tool). Follow its
+recommended flow before starting implementation. This replaces recalling individual
+skills from memory; a trivial fix or a question needs no routing.
+
