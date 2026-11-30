@@ -89,6 +89,75 @@ export function parseFeedStreamBody(value: unknown): FeedStreamBody {
   };
 }
 
+export interface SourceDescriptionRequest {
+  id: string;
+  feedUrl: string;
+}
+
+export interface SourceDescriptionsBody {
+  sources: SourceDescriptionRequest[];
+}
+
+// The Sources screen sends its rows in one batch — at most 24 pages are read for it. A body
+// without a source list is refused rather than treated as an empty one, because the screen
+// would then save nothing and never know why.
+export function parseSourceDescriptionsBody(value: unknown): SourceDescriptionsBody | null {
+  const sources = readBody(value).sources;
+  if (!Array.isArray(sources)) return null;
+  return {
+    sources: sources.slice(0, 24).map(entry => {
+      const source = readBody(entry);
+      return {
+        id: readString(source.id, 200),
+        feedUrl: readString(source.feedUrl, 2048),
+      };
+    }),
+  };
+}
+
+export interface ArticleRef {
+  id: string;
+  url: string;
+}
+
+export interface ArticleAuthorsRef extends ArticleRef {
+  source: string;
+}
+
+export interface ArticleTextsBody {
+  items: ArticleRef[];
+}
+
+export interface ArticleAuthorsBody {
+  items: ArticleAuthorsRef[];
+}
+
+// A batch only ever reads rows that name both the story and its address; the rest are not
+// stories this app can fetch.
+export function parseArticleTextsBody(value: unknown): ArticleTextsBody {
+  const items: ArticleRef[] = [];
+  for (const entry of readArray(readBody(value).items)) {
+    const item = readBody(entry);
+    const id = readString(item.id, 200);
+    const url = readString(item.url, 2000);
+    if (id && url) items.push({ id, url });
+    if (items.length >= 16) break;
+  }
+  return { items };
+}
+
+export function parseArticleAuthorsBody(value: unknown): ArticleAuthorsBody {
+  const items: ArticleAuthorsRef[] = [];
+  for (const entry of readArray(readBody(value).items)) {
+    const item = readBody(entry);
+    const id = readString(item.id, 200);
+    const url = readString(item.url, 2000);
+    if (id && url) items.push({ id, url, source: readString(item.source, 200) });
+    if (items.length >= 16) break;
+  }
+  return { items };
+}
+
 export interface CheckFeedBody {
   feedUrl: string;
 }

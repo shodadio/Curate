@@ -2,8 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  parseArticleAuthorsBody,
   parseArticleTextBody,
+  parseArticleTextsBody,
   parseCheckFeedBody,
+  parseSourceDescriptionsBody,
   parseCurateBody,
   parseFeedStreamBody,
   parseProviderTestBody,
@@ -150,6 +153,37 @@ test('only a vote that names its story and its time is kept', () => {
     { id: 'd', vote: 'dislike', title: 'D', text: 'Body', timestamp: 'later' },
   ]);
   assert.deepEqual(feedback.map(entry => entry.id), ['a']);
+});
+
+test('a source list is trimmed, capped and refused when it is not a list', () => {
+  assert.equal(parseSourceDescriptionsBody({}), null);
+  assert.equal(parseSourceDescriptionsBody({ sources: 'nope' }), null);
+
+  const sources = Array.from({ length: 30 }, (_, index) => ({ id: ` s${index} `, feedUrl: ' https://example.com/feed ' }));
+  const parsed = parseSourceDescriptionsBody({ sources });
+  assert.equal(parsed?.sources.length, 24);
+  assert.deepEqual(parsed?.sources[0], { id: 's0', feedUrl: 'https://example.com/feed' });
+});
+
+test('a batch reads only the rows that name a story and an address', () => {
+  const body = {
+    items: [
+      { id: 'a', url: ' https://example.com/a ' },
+      { id: 'b' },
+      { url: 'https://example.com/c' },
+      'not an object',
+    ],
+  };
+  assert.deepEqual(parseArticleTextsBody(body).items, [{ id: 'a', url: 'https://example.com/a' }]);
+
+  const authors = parseArticleAuthorsBody({ items: [{ id: 'a', url: 'https://example.com/a', source: ' Example ' }] });
+  assert.deepEqual(authors.items, [{ id: 'a', url: 'https://example.com/a', source: 'Example' }]);
+});
+
+test('a batch is capped at sixteen reads however many rows it is sent', () => {
+  const items = Array.from({ length: 40 }, (_, index) => ({ id: `id${index}`, url: `https://example.com/${index}` }));
+  assert.equal(parseArticleTextsBody({ items }).items.length, 16);
+  assert.equal(parseArticleAuthorsBody({ items }).items.length, 16);
 });
 
 test('signals and finished-reading marks are kept to the shapes the ranking reads', () => {

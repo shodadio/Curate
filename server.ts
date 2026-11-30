@@ -45,11 +45,14 @@ import { normalizeModelCatalog } from './lib/modelCatalog';
 import { applePodcastFeedUrl, commonFeedPathCandidates, ensureHttpProtocol, extractAlternateFeedsFromHtml, podcastSeriesName, samePodcastName } from './lib/feedDiscovery';
 import { createFeedFetcher } from './lib/feedFetching';
 import {
+  parseArticleAuthorsBody,
   parseArticleTextBody,
+  parseArticleTextsBody,
   parseCheckFeedBody,
   parseCurateBody,
   parseFeedStreamBody,
   parseProviderTestBody,
+  parseSourceDescriptionsBody,
   type FeedSourceCandidate,
 } from './lib/requestBody';
 import {
@@ -1330,22 +1333,21 @@ async function startServer() {
   };
 
   app.post('/api/source-descriptions', rateLimit('source-descriptions', 18), requestBudget('Loading source descriptions', 55_000), async (req, res) => {
-    if (!Array.isArray(req.body?.sources)) {
+    const body = parseSourceDescriptionsBody(req.body);
+    if (!body) {
       res.status(400).json({ error: 'A sources array is required' });
       return;
     }
 
-    const requested = req.body.sources.slice(0, 24);
+    const requested = body.sources;
     const results: Array<{ id: string; description: string; error?: string }> = Array(requested.length);
     let nextIndex = 0;
     const workerCount = Math.min(6, requested.length);
     await Promise.all(Array.from({ length: workerCount }, async () => {
       while (nextIndex < requested.length) {
         const index = nextIndex++;
-        const source = requested[index];
-        const id = typeof source?.id === 'string' ? source.id.slice(0, 200) : '';
-        const feedUrl = typeof source?.feedUrl === 'string' ? source.feedUrl.trim() : '';
-        if (!id || !feedUrl || feedUrl.length > 2048) {
+        const { id, feedUrl } = requested[index];
+        if (!id || !feedUrl) {
           results[index] = { id, description: '', error: 'A valid source ID and feed URL are required' };
           continue;
         }
@@ -1965,15 +1967,14 @@ CURATION RULES:
   // citations back. Each story runs through the same extractor and cache as the single-piece
   // route; four at a time keeps a long queue inside one request without hammering publishers.
   app.post('/api/article-texts', rateLimit('article-texts', 20), requestBudget('Refreshing saved pieces', 55_000), async (req, res) => {
-    const requested = Array.isArray(req.body?.items) ? req.body.items.slice(0, 16) : [];
+    const { items: requested } = parseArticleTextsBody(req.body);
     const articles: Array<{ id: string; text: string }> = [];
     let nextIndex = 0;
     const workerCount = Math.min(4, requested.length);
     await Promise.all(Array.from({ length: workerCount }, async () => {
       while (nextIndex < requested.length) {
         const entry = requested[nextIndex++];
-        const id = typeof entry?.id === 'string' ? entry.id.slice(0, 200) : '';
-        const target = typeof entry?.url === 'string' ? entry.url.trim().slice(0, 2000) : '';
+        const { id, url: target } = entry;
         if (!id || !target) continue;
         let text = '';
         try {
@@ -1991,16 +1992,14 @@ CURATION RULES:
   // The same batch shape as the citations pass: the Saved queue sends the pieces that carry no
   // writer, four at a time through the guarded fetch, and gets back whoever the page names.
   app.post('/api/article-authors', rateLimit('article-authors', 20), requestBudget('Finding writers', 55_000), async (req, res) => {
-    const requested = Array.isArray(req.body?.items) ? req.body.items.slice(0, 16) : [];
+    const { items: requested } = parseArticleAuthorsBody(req.body);
     const articles: Array<{ id: string; author: string }> = [];
     let nextIndex = 0;
     const workerCount = Math.min(4, requested.length);
     await Promise.all(Array.from({ length: workerCount }, async () => {
       while (nextIndex < requested.length) {
         const entry = requested[nextIndex++];
-        const id = typeof entry?.id === 'string' ? entry.id.slice(0, 200) : '';
-        const target = typeof entry?.url === 'string' ? entry.url.trim().slice(0, 2000) : '';
-        const source = typeof entry?.source === 'string' ? entry.source.slice(0, 200) : '';
+        const { id, url: target, source } = entry;
         if (!id || !target) continue;
         let author = '';
         try {
