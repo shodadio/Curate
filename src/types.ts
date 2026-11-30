@@ -46,3 +46,37 @@ export interface DigestItem {
   // the stamp keeps a page that names nobody from being asked again on every launch.
   authorCheckedAt?: number;
 }
+
+export interface DiscoveredSource {
+  title: string;
+  siteUrl: string;
+  folder: string;
+  summary: string;
+  rssStatus: 'native' | 'generatable' | 'blocked' | 'unavailable' | 'unreachable';
+  canGenerateRss: boolean;
+  feedUrl: string | null;
+  feedFormat: string | null;
+  sampleTitles: string[];
+  investigationNote: string;
+}
+
+export interface SourceItem {
+  id: string;
+  title: string;
+  feedUrl: string;
+  folder: string;
+  categories: string[];
+  status: 'active' | 'failing';
+  failingReason?: string;
+  // A feed that keeps failing is paused rather than deleted: it drops out of the digest's
+  // reads until the reader resumes it, so a dead address costs one run, not every run.
+  consecutiveFailures?: number;
+  paused?: boolean;
+  pausedReason?: string;
+  lastSyncedAt?: number;
+  avatar?: string;
+  // A concise publication blurb, fetched from the feed or the site's metadata.
+  description?: string;
+  descriptionCheckedAt?: number;
+  descriptionFetchFailed?: boolean;
+}
