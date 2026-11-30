@@ -12,6 +12,7 @@ import { DEFAULT_FEEDS } from './src/defaultFeeds';
 import { MAX_PAGE_BYTES, MAX_REDIRECTS, BlockedUrlError, appendWithinByteLimit, assertPublicHttpUrl, guardedLookup } from './lib/ssrf';
 import { clientAddress, parseTrustedHops, type ProxyTrust } from './lib/clientAddress';
 import { DEFAULT_REPO, commitFromEnv, readBuildInfo } from './lib/buildInfo';
+import type { UpstreamReport } from './lib/upstream';
 import {
   blendSemanticScores,
   composeSemanticText,
@@ -661,11 +662,68 @@ async function startServer() {
     res.json({ ok: true, service: 'curator' });
   });
 
-  // This reports only the identity embedded in the running build. GitHub comparison is manual:
-  // the endpoint deliberately makes no network request and never claims the build is current.
+  // This reports only the identity embedded in the running build. The endpoint deliberately
+  // makes no network request and never claims the build is current; /api/main answers that.
   app.get('/api/version', (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.json(buildInfo);
+  });
+
+  // Settings asks the one question the bundle cannot answer about itself: does GitHub main still
+  // point at this build? Only this route reaches GitHub — the digest's own build notice uses
+  // /api/version — and the answer is cached, so repeated visits cost a handful of requests an
+  // hour. GITHUB_TOKEN is optional; it only raises GitHub's anonymous hourly limit.
+  const UPSTREAM_TTL_MS = 5 * 60_000;
+  const UPSTREAM_FAILURE_TTL_MS = 60_000;
+  const UPSTREAM_TIMEOUT_MS = 6_000;
+  const REPO_NAME = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+  let upstreamCache: { at: number; body: UpstreamReport } | null = null;
+
+  const readMainFromGitHub = async (repo: string): Promise<UpstreamReport> => {
+    const checkedAt = new Date().toISOString();
+    if (!REPO_NAME.test(repo)) return { ok: false, checkedAt };
+    try {
+      const headers: Record<string, string> = {
+        Accept: 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        'User-Agent': 'curator-build-status',
+      };
+      const token = (process.env.GITHUB_TOKEN || '').trim();
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const response = await fetch(`https://api.github.com/repos/${repo}/commits/main`, {
+        headers,
+        cache: 'no-store',
+        signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+      });
+      if (!response.ok) return { ok: false, checkedAt };
+      const payload = (await response.json()) as {
+        sha?: unknown;
+        commit?: { committer?: { date?: unknown } };
+      };
+      const commit = typeof payload?.sha === 'string' ? payload.sha.trim().toLowerCase() : '';
+      const committedAt = typeof payload?.commit?.committer?.date === 'string'
+        ? payload.commit.committer.date
+        : '';
+      if (!/^[0-9a-f]{40}$/.test(commit) || !Number.isFinite(Date.parse(committedAt))) {
+        return { ok: false, checkedAt };
+      }
+      return { ok: true, commit, committedAt, checkedAt };
+    } catch {
+      return { ok: false, checkedAt };
+    }
+  };
+
+  app.get('/api/main', async (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const now = Date.now();
+    const ttl = upstreamCache?.body.ok ? UPSTREAM_TTL_MS : UPSTREAM_FAILURE_TTL_MS;
+    if (upstreamCache && now - upstreamCache.at < ttl) {
+      res.json(upstreamCache.body);
+      return;
+    }
+    const body = await readMainFromGitHub(buildInfo.repo || DEFAULT_REPO);
+    upstreamCache = { at: Date.now(), body };
+    res.json(body);
   });
 
   // API Routes

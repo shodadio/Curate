@@ -45,6 +45,7 @@
   - [`GET /api/generated-feed`](#get-apigenerated-feed)
   - [`GET /api/favicon`](#get-apifavicon)
   - [`GET /api/version`](#get-apiversion)
+  - [`GET /api/main`](#get-apimain)
   - [`GET /api/health`](#get-apihealth)
   - [`GET /api/semantic-status`](#get-apisemantic-status)
   - [`GET /api/usage`](#get-apiusage)
@@ -429,7 +430,14 @@ Returns a source's site icon, fetched server-side and cached in memory for seven
 ---
 
 ### `GET /api/version`
-Returns the build metadata embedded in the running bundle — `{ "commit": "<full Git SHA or empty>", "buildId": "<commit prefix or source snapshot id>", "builtAt": "…", "repo": "shodadio/Curate" }` — with `Cache-Control: no-store`. This local endpoint does not contact GitHub or claim the build is current. Settings shows the build identity and time; compare a real commit SHA with GitHub `main` manually. A source-snapshot ID is not a commit SHA and cannot be compared directly.
+Returns the build metadata embedded in the running bundle — `{ "commit": "<full Git SHA or empty>", "buildId": "<commit prefix or source snapshot id>", "builtAt": "…", "repo": "shodadio/Curate" }` — with `Cache-Control: no-store`. This local endpoint does not contact GitHub or claim the build is current; Settings asks `/api/main` for that. A source-snapshot ID is not a commit SHA, so a snapshot build is compared by its built time instead.
+
+---
+
+### `GET /api/main`
+Answers whether this build is what GitHub `main` carries now — the one thing the bundle cannot know about itself. Settings requests it when it opens, so opening the digest still makes no GitHub request. The server fetches main's newest commit and caches the answer for five minutes (a failure for one minute), so repeat visits do not multiply requests.
+
+**Response:** `{ "ok": true, "commit": "<full SHA>", "committedAt": "…", "checkedAt": "…" }`, or `{ "ok": false, "checkedAt": "…" }` when GitHub cannot answer. `checkedAt` is when the request behind the cached answer was made. Setting `GITHUB_TOKEN` is optional and only raises GitHub's anonymous hourly limit.
 
 ---
 
@@ -485,6 +493,12 @@ GEMINI_API_KEY=your_gemini_api_key_here
 APIFY_TOKEN=your_apify_token_here
 APIFY_DAILY_LIMIT=100
 
+# Optional GitHub token for the Settings build check, which asks GitHub for
+# main's newest commit. Anonymous calls are limited to 60 an hour per address;
+# the server caches the answer for five minutes, so a token is only needed on a
+# busy deployment. Read-only public access is enough.
+GITHUB_TOKEN=your_github_token_here
+
 # Server port (defaults to 3000)
 PORT=3000
 
@@ -516,7 +530,7 @@ Open your browser to [http://localhost:3000](http://localhost:3000), or whicheve
 
 ### Production Deployment
 
-The paths below are alternatives: run one, not both. Every build embeds its identity and build time. Settings shows the stamp and full SHA when a real Git commit is available, with a link to compare that commit against GitHub `main`. A build without Git history receives a distinct source-snapshot ID; that ID is not a commit and cannot be compared directly. `/api/version` returns only the embedded metadata and makes no GitHub request.
+The paths below are alternatives: run one, not both. Every build embeds its identity and build time. Settings shows the stamp and full SHA when a real Git commit is available, and asks GitHub whether `main` still matches it; a build without Git history receives a distinct source-snapshot ID, which is compared by its built time instead. `/api/version` returns only the embedded metadata and makes no GitHub request.
 
 **Local bundle**
 
@@ -533,7 +547,7 @@ The paths below are alternatives: run one, not both. Every build embeds its iden
    NODE_ENV=production bun run start
    ```
 
-   `bun run start` executes `tsx server.ts`, the same entry point as development. Without `NODE_ENV=production` you get the development middleware and the built bundle is ignored, so set it in your process environment. `GET /api/version` returns the identity and time baked into the served bundle; compare a real commit with GitHub `main` from Settings.
+   `bun run start` executes `tsx server.ts`, the same entry point as development. Without `NODE_ENV=production` you get the development middleware and the built bundle is ignored, so set it in your process environment. `GET /api/version` returns the identity and time baked into the served bundle, and Settings checks it against GitHub `main`.
 
 3. Optionally, give the release a one-line note for the people who will see the update notice:
    ```bash
