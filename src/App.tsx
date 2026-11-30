@@ -3595,17 +3595,25 @@ export default function App() {
     speechArticleItemRef.current = article;
     speechStartedRef.current = false;
     storeSpeechPosition(article.id, first, queue.length, queue[first].paragraphIndex);
-    // Starting a reading must never quietly pull down a 60 MB voice mid-sentence, and a piece
-    // following a refused one stays on the device voice instead of retrying the voice that
-    // just refused.
-    const neuralReady = speechEngine === 'kokoro'
-      ? kokoroState.status === 'ready'
-      : piperDownloadState.status === 'ready';
-    speechVoiceFallbackRef.current = carrySpeechFallback(keepFallback, speechEngine, neuralReady);
-    if (speechEngine !== 'device' && !neuralReady) {
-      showToast(speechEngine === 'kokoro'
-        ? 'Load the Kokoro voice in Settings → Read aloud first — using your device voice meanwhile.'
-        : 'Download that voice in Settings → Read aloud first — using your device voice meanwhile.');
+    // Starting a reading must never quietly pull down a Piper voice mid-sentence, and a piece
+    // following a refused one stays on the device voice instead of retrying the voice that just
+    // refused. Kokoro is the other way round: pressing Listen fetches whatever is missing and
+    // reads as soon as it arrives, which is what a reload would otherwise cost.
+    const piperVoiceMissing = speechEngine === 'piper' && piperDownloadState.status !== 'ready';
+    const kokoroNotLoaded = speechEngine === 'kokoro'
+      && kokoroState.status !== 'ready'
+      && kokoroState.status !== 'downloading';
+    speechVoiceFallbackRef.current = carrySpeechFallback(
+      keepFallback,
+      speechEngine,
+      speechEngine === 'piper' ? !piperVoiceMissing : true,
+    );
+    if (piperVoiceMissing) {
+      showToast('Download that voice in Settings → Read aloud first — using your device voice meanwhile.');
+    }
+    if (kokoroNotLoaded) {
+      void handlePrepareKokoro();
+      showToast('Loading Kokoro — the reading starts as soon as it is ready.');
     }
     if (speechEngine !== 'device' && !speechVoiceFallbackRef.current) primeSpeechAudio();
     setSpeechArticleId(article.id);
@@ -3715,9 +3723,9 @@ export default function App() {
       showToast('Download that voice first — the device voice is the one you would hear now.');
       return;
     }
+    // Hearing the voice is also a way to ask for it: the same on-demand load, then the preview
     if (speechEngine === 'kokoro' && kokoroState.status !== 'ready') {
-      showToast('Load the Kokoro voice first — the device voice is the one you would hear now.');
-      return;
+      void handlePrepareKokoro();
     }
 
     stopSpeech();

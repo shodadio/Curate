@@ -118,8 +118,7 @@ test('a piece that follows a refused one stays on the device voice for the rest 
   assert.equal(carrySpeechFallback(false, 'device', true), false);
   assert.equal(carrySpeechFallback(false, 'piper', false), true);
   assert.equal(carrySpeechFallback(false, 'piper', true), false);
-  // Kokoro steps aside for the same reason, and carries over the same way
-  assert.equal(carrySpeechFallback(false, 'kokoro', false), true);
+  // Kokoro loads on demand, so the app always reports it ready; the rule itself is engine-agnostic
   assert.equal(carrySpeechFallback(false, 'kokoro', true), false);
   assert.equal(carrySpeechFallback(true, 'kokoro', true), true);
 });

@@ -21,6 +21,7 @@ const context = self as unknown as {
 const reply = (message: Record<string, unknown>) => context.postMessage(message);
 
 let model: KokoroTTS | null = null;
+let loading: Promise<KokoroTTS> | null = null;
 let device: 'webgpu' | 'wasm' = 'wasm';
 
 // The graphics card is where Kokoro is quick enough to keep up with a reading. Without one the
@@ -50,13 +51,11 @@ function toWav(samples: Float32Array, sampleRate: number): Uint8Array {
   return pcm16ToWavBytes(new Uint8Array(pcm.buffer), Math.round(sampleRate) || 24000, 1);
 }
 
-async function ensureModel(id: number): Promise<KokoroTTS> {
-  if (model) return model;
-
+async function load(id: number): Promise<KokoroTTS> {
   const backend = await chooseBackend();
   device = backend.device;
 
-  const loading = await KokoroTTS.from_pretrained(MODEL_ID, {
+  return KokoroTTS.from_pretrained(MODEL_ID, {
     device: backend.device,
     dtype: backend.dtype,
     progress_callback: (event: { status?: string; loaded?: number; total?: number }) => {
@@ -65,8 +64,26 @@ async function ensureModel(id: number): Promise<KokoroTTS> {
       }
     },
   });
+}
 
-  model = loading;
+// One load for the whole worker. A reading asks for the first sentence and the two ahead of it at
+// once, and Listen asks for the voice and the first sentence together; without this each of those
+// would fetch and build its own copy of the model.
+function ensureModel(id: number): Promise<KokoroTTS> {
+  if (model) return Promise.resolve(model);
+  if (!loading) {
+    loading = load(id).then(
+      loaded => {
+        model = loaded;
+        loading = null;
+        return loaded;
+      },
+      error => {
+        loading = null;
+        throw error;
+      },
+    );
+  }
   return loading;
 }
 
