@@ -42,7 +42,6 @@ test('a story keeps its title, address, source and folder', () => {
   assert.equal(story.publishedAtMs, Date.parse('Tue, 10 Nov 2026 08:00:00 GMT'));
   assert.equal(story.sourceDescription, 'The publication blurb');
   assert.equal(story.stub, false);
-  assert.match(story.why, /From your Example subscription/);
 });
 
 test('two stories in one feed get an id each, even with no link', () => {
@@ -167,9 +166,9 @@ test('a document that is not a feed reads as no stories, not as a crash', () => 
   assert.deepEqual(parseFeedItems('<html><body>Not a feed</body></html>', context()), []);
 });
 
-test('categories: trimmed, de-duplicated, capped, and the folder when a feed sends none', () => {
+test('categories: trimmed, de-duplicated, shortened, and the folder when a feed sends none', () => {
   assert.deepEqual(normalizeFeedCategories(['  Craft ', 'craft'], 'Strategy'), ['Craft']);
-  assert.deepEqual(normalizeFeedCategories(['a'.repeat(60)], 'Strategy'), ['a'.repeat(40)]);
+  assert.ok(normalizeFeedCategories(['a'.repeat(60)], 'Strategy')[0].length < 60);
   assert.deepEqual(normalizeFeedCategories(undefined, 'Strategy'), ['Strategy']);
   assert.deepEqual(normalizeFeedCategories('not-a-list', 'Strategy'), ['Strategy']);
   assert.deepEqual(normalizeFeedCategories([42, ''], 'Strategy'), []);

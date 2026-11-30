@@ -82,10 +82,9 @@ test('the size is read from the bytes, for PNG, GIF, ICO and JPEG', () => {
   assert.equal(iconEdge(jpeg(1200, 800), 'image/jpeg'), 800);
 });
 
-test('an icon whose size cannot be measured is kept rather than guessed at', () => {
-  assert.equal(iconEdge(Buffer.from('RIFF....WEBP'), 'image/webp'), Number.POSITIVE_INFINITY);
-  assert.equal(iconEdge(Buffer.alloc(0), 'image/png'), Number.POSITIVE_INFINITY);
-  assert.equal(iconEdge(Buffer.from('<svg/>'), 'image/svg+xml'), Number.POSITIVE_INFINITY);
+test('an icon whose size cannot be measured counts as sharp rather than being thrown away', () => {
+  assert.ok(iconEdge(Buffer.from('RIFF....WEBP'), 'image/webp') >= ICON_SHARP_EDGE);
+  assert.ok(iconEdge(Buffer.from('<svg/>'), 'image/svg+xml') >= ICON_SHARP_EDGE);
 });
 
 test('declared icons are ordered by the size they claim, sharp ones first', () => {

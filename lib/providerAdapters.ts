@@ -119,9 +119,9 @@ export const readOpenAIChatText = (data: any): string => {
 };
 
 // Anthropic has no server-side timeout of its own here, and the request itself is a raw fetch:
-// without a signal a stalled connection is held until the client gives up, on a route that has
+// without a timer a stalled connection is held until the client gives up, on a route that has
 // no budget of its own. Every other provider path already bounds its call this way.
-export const ANTHROPIC_REQUEST_TIMEOUT_MS = 60_000;
+const ANTHROPIC_REQUEST_TIMEOUT_MS = 60_000;
 
 export interface AnthropicMessage {
   text: string;
@@ -133,10 +133,10 @@ export async function postAnthropicMessage(
   prompt: string,
   model: string,
   maxTokens: number,
-  options: { fetchImpl?: typeof fetch; timeoutMs?: number; signal?: AbortSignal } = {},
+  options: { fetchImpl?: typeof fetch } = {},
 ): Promise<AnthropicMessage> {
   const doFetch = options.fetchImpl || fetch;
-  const signal = options.signal || AbortSignal.timeout(options.timeoutMs ?? ANTHROPIC_REQUEST_TIMEOUT_MS);
+  const signal = AbortSignal.timeout(ANTHROPIC_REQUEST_TIMEOUT_MS);
   const resp = await doFetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: {

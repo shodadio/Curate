@@ -722,19 +722,8 @@ async function startServer() {
       }
     }
 
-    let best: { body: Buffer; type: string } | null = null;
-    let bestEdge = -1;
-    for (const href of hrefs.slice(0, 6)) {
-      const icon = await fetchIconBytes(href);
-      if (!icon) continue;
-      const edge = iconEdge(icon.body, icon.type);
-      if (edge > bestEdge) {
-        best = icon;
-        bestEdge = edge;
-      }
-      if (edge >= ICON_SHARP_EDGE) return icon;
-    }
-    return best;
+    // The declared icons are tried largest-first, and the search stops at the first sharp one.
+    return pickIcon(hrefs.slice(0, 6).map(href => () => fetchIconBytes(href)));
   };
 
   // Older sites declare no icons at all but still answer the conventional touch-icon paths.

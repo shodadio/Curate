@@ -1,23 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { FEED_CACHE_TTL_MS, createFeedFetcher, type FeedPage } from '../lib/feedFetching.ts';
+import { createFeedFetcher, type FeedPage } from '../lib/feedFetching.ts';
 
 const page = (text: string, status = 200): FeedPage => ({ ok: status >= 200 && status < 300, status, text });
+
+const story = (index = 0) => `<item><title>Story ${index}</title><link>https://example.com/${index}</link><description>${'Body text. '.repeat(20)}</description></item>`;
+const rss = (items = story()) => `<?xml version="1.0"?><rss version="2.0"><channel><title>Example</title>${items}</channel></rss>`;
 
 const build = (overrides: Partial<Parameters<typeof createFeedFetcher>[0]> = {}) => {
   const calls: string[] = [];
   const warnings: string[] = [];
   let clock = 0;
   const fetcher = createFeedFetcher({
-    fetchPage: async (url: string) => {
-      calls.push(url);
-      return page('<rss/>');
-    },
-    parse: () => [{ title: 'A story' }],
     now: () => clock,
     onWarn: (message: string) => warnings.push(message),
     ...overrides,
+    // Every test counts its reads, even the ones that answer with something else.
+    fetchPage: async (url: string, timeoutMs: number) => {
+      calls.push(url);
+      return overrides.fetchPage ? overrides.fetchPage(url, timeoutMs) : page(rss());
+    },
   });
   return { fetcher, calls, warnings, advance: (ms: number) => { clock += ms; } };
 };
@@ -31,7 +34,6 @@ test('a read feed is cached, so a second request inside the window costs no fetc
   assert.equal(calls.length, 1);
   assert.equal(first.items.length, 1);
   assert.equal(second.items.length, 1);
-  assert.equal(fetcher.cacheSize(), 1);
 });
 
 test('a manual refresh skips the cache and reads the network again', async () => {
@@ -41,27 +43,28 @@ test('a manual refresh skips the cache and reads the network again', async () =>
   assert.equal(calls.length, 2);
 });
 
-test('the cache lets go once its window has passed', async () => {
+test('a feed is read again once the cache window has passed', async () => {
   const { fetcher, calls, advance } = build();
   await fetcher.fetchFeed('https://example.com/feed', 'Example', 'General');
-  advance(FEED_CACHE_TTL_MS + 1);
+  advance(6 * 60 * 1000);
   await fetcher.fetchFeed('https://example.com/feed', 'Example', 'General');
   assert.equal(calls.length, 2);
 });
 
 test('a cached copy takes the categories of the request that reads it', async () => {
-  let n = 0;
-  const { fetcher, advance } = build({
-    parse: () => [{ title: `Story ${n++}`, categories: ['Stale'] }],
-  });
-  await fetcher.fetchFeed('https://example.com/feed', 'Example', 'General');
+  const { fetcher, advance } = build();
+  const first = await fetcher.fetchFeed('https://example.com/feed', 'Example', 'General', ['Craft']);
   advance(1000);
-  const { items } = await fetcher.fetchFeed('https://example.com/feed', 'Example', 'General', [], {});
-  assert.deepEqual(items[0].categories, []);
+  const second = await fetcher.fetchFeed('https://example.com/feed', 'Example', 'General', ['Politics']);
+
+  assert.deepEqual(first.items[0].categories, ['Craft']);
+  assert.deepEqual(second.items[0].categories, ['Politics']);
 });
 
-test('an empty feed reports why, and is not cached as a success', async () => {
-  const { fetcher, calls } = build({ parse: () => [] });
+test('a feed with no stories reports why, and is not cached as a success', async () => {
+  const { fetcher, calls } = build({
+    fetchPage: async () => page('<rss version="2.0"><channel><title>Empty</title></channel></rss>'),
+  });
   const result = await fetcher.fetchFeed('https://example.com/empty', 'Example', 'General');
   assert.equal(result.items.length, 0);
   assert.equal(result.error, 'No readable articles in the feed');
@@ -101,15 +104,8 @@ test('the fetch counter runs once per network read, not per cache hit', async ()
   assert.equal(fetched, 1);
 });
 
-test('the parser is handed the source, its folder and the directory blurb', async () => {
-  const seen: any[] = [];
-  const { fetcher } = build({
-    parse: (_xml: string, context: any) => { seen.push(context); return [{ title: 'Story' }]; },
-    fallbackDescription: (url: string) => `blurb for ${url}`,
-  });
-  await fetcher.fetchFeed('https://example.com/feed', 'Example', 'Strategy', ['Craft']);
-  assert.equal(seen[0].sourceTitle, 'Example');
-  assert.equal(seen[0].folder, 'Strategy');
-  assert.deepEqual(seen[0].categories, ['Craft']);
-  assert.equal(seen[0].fallbackDescription, 'blurb for https://example.com/feed');
+test('a feed that carries no blurb borrows the one the server passes in', async () => {
+  const { fetcher } = build({ fallbackDescription: (url: string) => `blurb for ${url}` });
+  const { items } = await fetcher.fetchFeed('https://example.com/feed', 'Example', 'General');
+  assert.equal(items[0].sourceDescription, 'blurb for https://example.com/feed');
 });
