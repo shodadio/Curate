@@ -13,6 +13,7 @@ import { createPortal } from 'react-dom';
 import { focusableWithin, trapTabKey } from './overlayFocus';
 import { CuratorMark } from './components/CuratorLogo';
 import { WeeklyReviewModal, WeeklyReadingItem } from './components/WeeklyReviewModal';
+import { displayFolder as displayFolderName, readWeeklyHistory, summarizeWeek } from '../lib/weeklyReview';
 import { InterestsEditor } from './components/InterestsEditor';
 import { ProviderTestButton } from './components/ProviderTestButton';
 import { ModelField } from './components/ModelField';
@@ -900,21 +901,8 @@ export default function App() {
   // An optional file on the reader's own disk, rewritten as this browser's copy changes.
   const autoBackup = useAutoBackup();
 
-  const [weeklyHistory, setWeeklyHistory] = useState<WeeklyReadingItem[]>(() => {
-    const saved = safeGetItem('curator_weekly_history');
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          // Older builds seeded demo history; drop only those known placeholder ids
-          const seededIds = new Set(['wh_1', 'wh_2', 'wh_3', 'wh_4', 'wh_5', 'wh_6', 'wh_7']);
-          return parsed.filter((it: WeeklyReadingItem) => !seededIds.has(it.id));
-        }
-      } catch (e) { /* ignore */ }
-    }
-    // Starts empty: history is only what the reader has actually finished
-    return [];
-  });
+  const [weeklyHistory, setWeeklyHistory] = useState<WeeklyReadingItem[]>(() =>
+    readWeeklyHistory(safeGetItem('curator_weekly_history')));
   const [showWeeklyReviewModal, setShowWeeklyReviewModal] = useState<boolean>(false);
   const overlayHistoryStackRef = React.useRef<string[]>([]);
   const suppressOverlayPopRef = React.useRef(false);
@@ -1057,28 +1045,16 @@ export default function App() {
     window.location.reload();
   };
 
-  const weekCutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
-  const weeklyRecent = weeklyHistory.filter(it => it.completedAt >= weekCutoff);
-  const totalWeeklyMinutes = weeklyRecent.reduce((acc, it) => acc + (it.minutesSpent ?? 0), 0);
-  const displayFolder = (folder?: string) =>
-    (!folder || folder.trim().toLowerCase() === 'uncategorized') ? 'General' : folder;
+  // The week's reading is computed away from the screen, in lib/weeklyReview.ts.
+  const { recent: weeklyRecent, totalMinutes: totalWeeklyMinutes, topTopic: topWeeklyTopic } =
+    summarizeWeek(weeklyHistory);
+  const displayFolder = displayFolderName;
   // Feed writers type their excerpts in Markdown, so a standfirst can arrive as
   // "[Headline](https://…)" or "**growth**". The words are what the reader wants, on every
   // page that shows one, so it is cleaned the same way a source blurb is.
   const standfirst = (item: { summary?: string }) => stripMarkdownSyntax(item.summary || '');
   // A feed that writes its headline in Markdown gets the words back, not the emphasis marks.
   const headline = (item: { title?: string }) => stripMarkdownSyntax(item.title || '');
-
-  // The folder that took the most of this week's reading time
-  const topWeeklyTopic = (() => {
-    const counts: Record<string, number> = {};
-    weeklyRecent.forEach(it => {
-      const key = displayFolder(it.folder);
-      counts[key] = (counts[key] || 0) + (it.minutesSpent ?? 0);
-    });
-    const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
-    return sorted[0]?.[0] || '—';
-  })();
 
   const [signals, setSignals] = useState<{
     moreTopics: string[];

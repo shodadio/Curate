@@ -44,6 +44,7 @@ import { apifyCandidatesFromDataset, apifySearchInput, apifySearchUrl } from './
 import { normalizeModelCatalog } from './lib/modelCatalog';
 import { applePodcastFeedUrl, commonFeedPathCandidates, ensureHttpProtocol, extractAlternateFeedsFromHtml, podcastSeriesName, samePodcastName } from './lib/feedDiscovery';
 import { createFeedFetcher } from './lib/feedFetching';
+import { parseFeedStreamBody, parseProviderTestBody, type FeedSourceCandidate } from './lib/requestBody';
 import {
   getProviderJson,
   parseModelJson,
@@ -839,11 +840,7 @@ async function startServer() {
   // seconds, so the budget sits just beyond it rather than cutting a slow but real answer.
   app.post('/api/test-provider', rateLimit('test-provider', 10), requestBudget('Testing the API', 65_000), async (req, res) => {
     const started = Date.now();
-    const kind = req.body?.kind === 'embedding' ? 'embedding' : 'chat';
-    const provider = String(req.body?.provider || '').trim();
-    const apiKey = String(req.body?.apiKey || '').trim();
-    const baseUrl = String(req.body?.baseUrl || '').trim();
-    const requestedModel = String(req.body?.model || '').trim();
+    const { kind, provider, apiKey, baseUrl, model: requestedModel } = parseProviderTestBody(req.body);
     const pingPrompt = 'Reply with the single word: pong';
 
     try {
@@ -2047,18 +2044,16 @@ CURATION RULES:
   // Reads up to 60 feeds per request, so it is budgeted like the other multi-fetch routes.
   app.post('/api/feed-stream', rateLimit('feed-stream', 20), requestBudget('Reading the feeds', 55_000), async (req, res) => {
     try {
-      const { sourceTitle, sourceId, sources: clientSources, refreshAll, force } = req.body || {};
-      const allSources = Array.isArray(clientSources) && clientSources.length > 0
-        ? clientSources
-        : DEFAULT_FEEDS;
+      const { sourceTitle, sourceId, sources: clientSources, refreshAll, force } = parseFeedStreamBody(req.body);
+      const allSources = clientSources.length > 0 ? clientSources : DEFAULT_FEEDS;
 
-      const requestedTitle = typeof sourceTitle === 'string' ? sourceTitle.trim() : '';
+      const requestedTitle = sourceTitle;
       const wantsOneSource = Boolean(requestedTitle) && requestedTitle.toLowerCase() !== 'all';
       // A refresh means "re-read the network", so it skips the five-minute feed cache.
-      const refreshingEverything = refreshAll === true;
-      const forceNetwork = refreshingEverything || force === true;
+      const refreshingEverything = refreshAll;
+      const forceNetwork = refreshingEverything || force;
 
-      let targetFeeds: Array<{ id?: string; title: string; feedUrl: string; folder: string; categories?: string[] }> = [];
+      let targetFeeds: FeedSourceCandidate[] = [];
       // When one source is on screen, narrow the response to it even if every feed was re-read.
       let visibleTitles: Set<string> | null = null;
 
