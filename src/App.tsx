@@ -35,9 +35,12 @@ import { migrateStoryIds } from '../lib/storyIdMigration';
 import { editionDayLabel, editionMinutes as editionMinutesFor, readEditions, recordEdition, type Edition } from '../lib/editions';
 import { hasNewerThan, msUntilNextLocalMidnight, publishDateLabel } from '../lib/feedFreshness';
 import { buildStreamView } from '../lib/feedStreamView';
+import { digestCacheEntry, refreshedEditionToast, shouldRebuildOnOpen } from '../lib/digestBuild';
+import { applyFeedReport as foldFeedReport, editionFeedCounts as countEditionFeeds, type FeedReport } from '../lib/feedReport';
+import { applySourceMetadata as foldSourceMetadata } from '../lib/sourceSync';
 import { isDegenerateDescription } from '../lib/sourceMetadata';
 import { formatBytes, measureStorage, pruneArticleBodies, pruneReadingStats, type StorageReport } from '../lib/storageHealth';
-import { activeSources, applyFeedFailures, matchFailedSource, resumeFeed } from '../lib/sourceRetirement';
+import { activeSources, resumeFeed } from '../lib/sourceRetirement';
 import {
   REFRESH_ALL_TRANSPORT_TOAST,
   SINGLE_REFRESH_FAILED_TOAST,
@@ -688,11 +691,6 @@ function idsInFrontOfReader(): string[] {
 // How many rows a long list builds before offering the rest. The stream can hold several hundred
 // entries and the library scores of sources, and rendering them all made a page nobody could scroll.
 const LIST_PAGE_SIZE = 40;
-
-// How old the edition may be when the reader opens Today and still stand. The server keeps each
-// feed's answer for five minutes, so a rebuild sooner than that can only read the same answers;
-// waiting longer than the cache is what lets a story published since launch be picked up.
-const EDITION_REOPEN_REBUILD_MS = 5 * 60 * 1000;
 
 const TAB_LABELS = { today: 'Today', feeds: 'Feeds', saved: 'Saved', sources: 'Sources' } as const;
 
@@ -2181,11 +2179,18 @@ export default function App() {
   useEffect(() => {
     const previous = lastOpenedTabRef.current;
     lastOpenedTabRef.current = activeTab;
-    if (activeTab !== 'today' || previous === 'today') return;
-    if (digestCuratedAt <= 0 || Date.now() - digestCuratedAt < EDITION_REOPEN_REBUILD_MS) return;
-    if (showSetupWizard || sources.length === 0 || activeSources(sources).length === 0) return;
-    if (freshRoundPendingRef.current || loadingDigest) return;
-    generateDigest();
+    const rebuild = shouldRebuildOnOpen({
+      tab: activeTab,
+      previousTab: previous,
+      curatedAt: digestCuratedAt,
+      nowMs: Date.now(),
+      hasSources: sources.length > 0,
+      hasActiveSource: activeSources(sources).length > 0,
+      setupOpen: showSetupWizard,
+      freshPending: freshRoundPendingRef.current,
+      loading: loadingDigest,
+    });
+    if (rebuild) generateDigest();
   }, [activeTab]);
   useEffect(() => {
     if (activeTab === 'feeds') {
@@ -2281,61 +2286,15 @@ export default function App() {
   // sync status is honest without any extra request.
   const applySourceMetadata = (items: Array<{ source?: string; sourceDescription?: string }>) => {
     if (!items || items.length === 0) return;
-    const seen = new Set<string>();
-    const descriptions = new Map<string, string>();
-    items.forEach(item => {
-      const name = (item?.source || '').trim().toLowerCase();
-      if (!name) return;
-      seen.add(name);
-      const description = (item?.sourceDescription || '').trim();
-      if (description && !descriptions.has(name)) descriptions.set(name, description);
-    });
-    if (seen.size === 0) return;
-
     const syncedAt = Date.now();
-    setSources(prev => {
-      let changed = false;
-      const next = prev.map(src => {
-        const key = src.title.trim().toLowerCase();
-        if (!seen.has(key)) return src;
-        const description = descriptions.get(key) || src.description;
-        // A run of overlapping fetches within a minute must not churn state or storage
-        const alreadyFresh = src.status === 'active' && !src.failingReason &&
-          src.description === description &&
-          typeof src.lastSyncedAt === 'number' && syncedAt - src.lastSyncedAt < 60 * 1000;
-        if (alreadyFresh) return src;
-        changed = true;
-        return {
-          ...src,
-          description,
-          descriptionFetchFailed: description ? false : src.descriptionFetchFailed,
-          lastSyncedAt: syncedAt,
-          status: 'active' as const,
-          failingReason: undefined,
-          // A feed that answered has not failed in a row any more.
-          consecutiveFailures: 0,
-        };
-      });
-      return changed ? next : prev;
-    });
+    setSources(prev => foldSourceMetadata(prev, items, syncedAt));
   };
 
   // The digest run also reports which feeds failed. Mark those sources as needing attention,
   // so "Tap to review sources" lands on the rows that actually broke instead of a wall of
   // "Active" with no sign of the problem.
-  const applyFeedReport = (report: { failed?: Array<{ title?: string; feedUrl?: string; reason?: string }> } | null) => {
-    const failed = Array.isArray(report?.failed) ? report!.failed! : [];
-    if (failed.length === 0) return;
-    setSources(prev => {
-      const next = prev.map(src => {
-        // Address first, so a feed that failed is the row marked, not its namesake.
-        const match = failed.find(entry => matchFailedSource(prev, entry) === src);
-        if (!match) return src;
-        return { ...src, status: 'failing' as const, failingReason: (match.reason || 'This feed returned nothing.').trim() };
-      });
-      // The failure count is what pauses a feed that has stopped working for good.
-      return applyFeedFailures(next, failed);
-    });
+  const applyFeedReport = (report: FeedReport | null) => {
+    setSources(prev => foldFeedReport(prev, report));
   };
 
   const generateDigest = async (options?: { fresh?: boolean }) => {
@@ -2419,21 +2378,13 @@ export default function App() {
       if (outcome.items.length > 0) {
         const builtAt = Date.now();
         // The run's own account of the day, kept with the edition it produced.
-        const read = Number(outcome.feedReport?.feedsRead);
-        const withNews = Number(outcome.feedReport?.feedsWithNews);
-        const counts = Number.isFinite(read) && read > 0
-          ? { read, withNews: Number.isFinite(withNews) && withNews >= 0 ? withNews : 0 }
-          : null;
+        const counts = countEditionFeeds(outcome.feedReport);
         // Only an edition that actually arrives is stamped. "Nothing new" leaves the edition on
         // screen as old as it was, so a later rebuild still treats its cards as history.
         setDigestCuratedAt(builtAt);
         setDigest(outcome.items);
         setEditionFeedCounts(counts);
-        safeSetJson('curator_digest_cache', {
-          curatedAt: builtAt,
-          items: outcome.items,
-          ...(counts ? { feedsRead: counts.read, feedsWithNews: counts.withNews } : {}),
-        });
+        safeSetJson('curator_digest_cache', digestCacheEntry(builtAt, outcome.items, counts));
         // The edition that just arrived joins the archive, so tomorrow's miss is not a loss.
         setEditions(prev => recordEdition(prev, builtAt, outcome.items));
         applySourceMetadata(outcome.items);
@@ -2443,9 +2394,7 @@ export default function App() {
           applyFeedReport(outcome.feedReport);
         }
         safeSetJson('curator_digest_history', shownHistoryAfter(shownHistory, outcome.items, Date.now()));
-        if (options?.fresh) {
-          showToast(`Edition refreshed · ${outcome.items.length} ${outcome.items.length === 1 ? 'story' : 'stories'}`);
-        }
+        if (options?.fresh) showToast(refreshedEditionToast(outcome.items.length));
       }
     } catch {
       if (requestId !== digestRequestRef.current) return;
