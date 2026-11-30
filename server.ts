@@ -1870,6 +1870,13 @@ async function startServer() {
         return true;
       });
 
+      // How many different publications put something inside the digest window. This is the one
+      // number that separates a thin day from a short edition: feeds that answered but had
+      // nothing to say are counted as read, not as news.
+      const feedsWithNews = new Set(
+        candidatePool.map((item: any) => String(item.source || '').trim().toLowerCase()).filter(Boolean)
+      ).size;
+
       const moreTopics: string[] = Array.isArray(signals?.moreTopics)
         ? signals.moreTopics
         : Array.isArray(signals?.more) ? signals.more : [];
@@ -2092,6 +2099,11 @@ async function startServer() {
 
       const feedReport = {
         attempted: runSources.length,
+        // A feed counted as read answered this run, whether or not it had anything to publish.
+        // The page needs both numbers to say a day was thin instead of inferring it from a short
+        // edition (a small library is short every day, and that is not a quiet day).
+        feedsRead: runSources.length - feedFailures.length,
+        feedsWithNews,
         // The list is capped for the wire; failedCount carries the real number so the
         // "N of M feeds" line never under-reports a wide outage.
         failed: feedFailures.slice(0, 12),

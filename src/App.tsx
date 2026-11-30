@@ -830,9 +830,27 @@ export default function App() {
   } | null>(null);
   const [feedReport, setFeedReport] = useState<{
     attempted: number;
+    // What the run that built the edition on screen actually saw: feeds that answered, and feeds
+    // that answered with something published inside the day.
+    feedsRead?: number;
+    feedsWithNews?: number;
     failed: Array<{ title: string; feedUrl?: string; reason: string }>;
     failedCount?: number;
   } | null>(null);
+  // Kept with the cached edition as well as in the report, so a reloaded page can still say why
+  // its edition is short.
+  const [editionFeedCounts, setEditionFeedCounts] = useState<{ read: number; withNews: number } | null>(() => {
+    try {
+      const cached = JSON.parse(safeGetItem('curator_digest_cache') || 'null');
+      const read = Number(cached?.feedsRead);
+      const withNews = Number(cached?.feedsWithNews);
+      return Number.isFinite(read) && read > 0 && Number.isFinite(withNews) && withNews >= 0
+        ? { read, withNews }
+        : null;
+    } catch {
+      return null;
+    }
+  });
 
   // First-run calibration flow for the semantic profile
   const [showSetupWizard, setShowSetupWizard] = useState<boolean>(() => {
@@ -1687,11 +1705,16 @@ export default function App() {
   const digestCacheStampRef = React.useRef('');
   useEffect(() => {
     if (digest.length === 0 || digestCuratedAt <= 0) return;
-    const stamp = `${digestCuratedAt}|${digest.map(item => `${item.id}:${item.fullText ? item.fullText.length : 0}`).join('|')}`;
+    const counts = editionFeedCounts ? `${editionFeedCounts.read}/${editionFeedCounts.withNews}` : '';
+    const stamp = `${digestCuratedAt}|${counts}|${digest.map(item => `${item.id}:${item.fullText ? item.fullText.length : 0}`).join('|')}`;
     if (digestCacheStampRef.current === stamp) return;
     digestCacheStampRef.current = stamp;
-    safeSetJson('curator_digest_cache', { curatedAt: digestCuratedAt, items: digest });
-  }, [digest, digestCuratedAt]);
+    safeSetJson('curator_digest_cache', {
+      curatedAt: digestCuratedAt,
+      items: digest,
+      ...(editionFeedCounts ? { feedsRead: editionFeedCounts.read, feedsWithNews: editionFeedCounts.withNews } : {}),
+    });
+  }, [digest, digestCuratedAt, editionFeedCounts]);
 
   // The notice says the server could not be reached, so it lifts as soon as the server answers
   // again: when the connection returns, and when the reader comes back to a tab that never lost
@@ -2397,11 +2420,22 @@ export default function App() {
       }
       if (outcome.items.length > 0) {
         const builtAt = Date.now();
+        // The run's own account of the day, kept with the edition it produced.
+        const read = Number(outcome.feedReport?.feedsRead);
+        const withNews = Number(outcome.feedReport?.feedsWithNews);
+        const counts = Number.isFinite(read) && read > 0
+          ? { read, withNews: Number.isFinite(withNews) && withNews >= 0 ? withNews : 0 }
+          : null;
         // Only an edition that actually arrives is stamped. "Nothing new" leaves the edition on
         // screen as old as it was, so a later rebuild still treats its cards as history.
         setDigestCuratedAt(builtAt);
         setDigest(outcome.items);
-        safeSetJson('curator_digest_cache', { curatedAt: builtAt, items: outcome.items });
+        setEditionFeedCounts(counts);
+        safeSetJson('curator_digest_cache', {
+          curatedAt: builtAt,
+          items: outcome.items,
+          ...(counts ? { feedsRead: counts.read, feedsWithNews: counts.withNews } : {}),
+        });
         // The edition that just arrived joins the archive, so tomorrow's miss is not a loss.
         setEditions(prev => recordEdition(prev, builtAt, outcome.items));
         applySourceMetadata(outcome.items);
@@ -4693,6 +4727,15 @@ export default function App() {
   // on. Once every story is in that state, the edition is finished.
   const allDigestItemsActioned = todayDigest.length > 0
     && todayDigest.every(item => Boolean(mutedCards[item.id]) || getCardActions(item.id).hasAnyAction);
+  // A short edition should say why it is short rather than look like a failure. The run's own
+  // counts decide it: an edition shorter than a normal one, from a day in which few feeds had
+  // anything to publish. A reader who asked for three stories an edition never sees the note.
+  const thinDayNote = (() => {
+    if (!editionFeedCounts || todayDigest.length === 0) return '';
+    if (todayDigest.length >= Math.min(itemCount, 4)) return '';
+    const feeds = editionFeedCounts.read === 1 ? 'feed' : 'feeds';
+    return `A thin day for your feeds: ${editionFeedCounts.withNews} of the ${editionFeedCounts.read} ${feeds} read published anything new.`;
+  })();
 
   // A new round replaces the edition under the reader's feet, so land them on its first story
   // rather than wherever the finished edition had scrolled to. Only move when the edition
@@ -6172,6 +6215,9 @@ export default function App() {
                       ? `You have opened, saved or set aside every one of the ${editionItems.length} stories in this edition.`
                       : `${editionItems.length} ${editionItems.length === 1 ? 'story' : 'stories'}${editionMinutes > 0 ? `, ${editionMinutes} minutes` : ''} — that is the edition.`}
                   </p>
+                  {thinDayNote && (
+                    <p className="mt-1.5 text-xs leading-relaxed text-[#6f675c]">{thinDayNote}</p>
+                  )}
                   <p className="mt-1.5 text-xs leading-relaxed text-[#6f675c]">
                     There is no delivery time: the next edition is built the next time you open Curator.
                   </p>
