@@ -430,10 +430,10 @@ test('provider embeddings are blended 65/35 with the built-in engine', () => {
 // Freshness, interest matching and the editorial "why" line
 // ---------------------------------------------------------------------------
 
-test('recencyWeight decays on a five-day half-constant and defaults to 0.45', () => {
+test('recencyWeight decays on a twelve-hour half-life and defaults to 0.45', () => {
   approx(recencyWeight({ publishedAtMs: NOW }, NOW), 1);
-  approx(recencyWeight({ publishedAtMs: NOW - 5 * DAY }, NOW), Math.exp(-1));
-  approx(recencyWeight({ publishedAtMs: NOW - 10 * DAY }, NOW), Math.exp(-2));
+  approx(recencyWeight({ publishedAtMs: NOW - 12 * 60 * 60 * 1000 }, NOW), 0.5);
+  approx(recencyWeight({ publishedAtMs: NOW - DAY }, NOW), 0.25);
   approx(recencyWeight({}, NOW), 0.45);
   approx(recencyWeight({ publishedAtMs: 0 }, NOW), 0.45);
   approx(recencyWeight({ publishedAtMs: NOW + 5 * DAY }, NOW), 1, 'future dates clamp to fresh');
@@ -655,6 +655,25 @@ test('buildDeterministicDigest puts a deliberate stretch on unfamiliar ground', 
     assert.match(item.why, /^Deliberate stretch: outside your usual Tech routine\.$/);
   }
   assert.equal(digest[digest.length - 1].isOutOfBubble, true, 'stretch picks close the edition');
+});
+
+test('a stretch never takes a card the edition would have picked anyway', () => {
+  // Every candidate fits the edition, so no story is being left out: the freshest one keeps an
+  // ordinary card instead of being labelled a deliberate stretch and pushed to the sidenote.
+  const ranked = [
+    { id: 'newest', source: 'Favourite', folder: 'Tech', publishedAtMs: NOW },
+    { id: 'second', source: 'Favourite', folder: 'Tech', publishedAtMs: NOW - 60 * 60 * 1000 },
+    { id: 'third', source: 'Elsewhere', folder: 'History', publishedAtMs: NOW - 2 * 60 * 60 * 1000 },
+  ];
+  const digest = buildDeterministicDigest(ranked, {
+    itemCount: 8,
+    serendipityDial: 25,
+    maxPerSource: 8,
+    likedFeedback: [vote({ text: 'tech', source: 'Favourite', folder: 'Tech' })],
+    nowMs: NOW,
+  });
+  assert.equal(digest.some(item => item.isOutOfBubble), false);
+  assert.deepEqual(digest.map(item => item.id), ['newest', 'second', 'third']);
 });
 
 test('buildDeterministicDigest adds no stretch when serendipity is dialled down', () => {

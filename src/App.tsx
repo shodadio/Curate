@@ -32,7 +32,7 @@ import { readBackupFile, restorePlan } from '../lib/backup';
 import { migrateStoredMarkdown } from '../lib/markdownMigration';
 import { migrateStoryIds } from '../lib/storyIdMigration';
 import { editionDayLabel, editionMinutes as editionMinutesFor, readEditions, recordEdition, type Edition } from '../lib/editions';
-import { todaysEntries } from '../lib/feedFreshness';
+import { hasNewerThan, todaysEntries } from '../lib/feedFreshness';
 import { isDegenerateDescription } from '../lib/sourceMetadata';
 import { formatBytes, measureStorage, pruneArticleBodies, pruneReadingStats, type StorageReport } from '../lib/storageHealth';
 import { activeSources, applyFeedFailures, matchFailedSource, resumeFeed } from '../lib/sourceRetirement';
@@ -685,6 +685,11 @@ function idsInFrontOfReader(): string[] {
 // How many rows a long list builds before offering the rest. The stream can hold several hundred
 // entries and the library scores of sources, and rendering them all made a page nobody could scroll.
 const LIST_PAGE_SIZE = 40;
+
+// How old the edition may be when the reader opens Today and still stand. The server keeps each
+// feed's answer for five minutes, so a rebuild sooner than that can only read the same answers;
+// waiting longer than the cache is what lets a story published since launch be picked up.
+const EDITION_REOPEN_REBUILD_MS = 5 * 60 * 1000;
 
 const TAB_LABELS = { today: 'Today', feeds: 'Feeds', saved: 'Saved', sources: 'Sources' } as const;
 
@@ -2147,6 +2152,20 @@ export default function App() {
     }, 450);
     return () => clearTimeout(timer);
   }, [itemCount, serendipityDial, interests, showSetupWizard, rebuildTick]);
+  // Coming back to Today asks for today's edition. The page used to keep whatever was built at
+  // launch until a setting changed, so a story published afterwards was never picked up. Only a
+  // move into the tab builds (the launch build is the auto-build's job), and only once the
+  // edition is older than the feed cache that a build would read.
+  const lastOpenedTabRef = React.useRef(activeTab);
+  useEffect(() => {
+    const previous = lastOpenedTabRef.current;
+    lastOpenedTabRef.current = activeTab;
+    if (activeTab !== 'today' || previous === 'today') return;
+    if (digestCuratedAt <= 0 || Date.now() - digestCuratedAt < EDITION_REOPEN_REBUILD_MS) return;
+    if (showSetupWizard || sources.length === 0 || activeSources(sources).length === 0) return;
+    if (freshRoundPendingRef.current || loadingDigest) return;
+    generateDigest();
+  }, [activeTab]);
   useEffect(() => {
     if (activeTab === 'feeds') {
       fetchFeedStream(selectedFeedSource || 'all');
@@ -3239,8 +3258,8 @@ export default function App() {
       : source));
   };
 
-  // Re-read every watched feed — and only the feeds. It never rebuilds the digest, so a refresh
-  // here cannot reshuffle what is waiting on the Today page.
+  // Re-read every watched feed — and only the feeds, unless the refresh proves the edition on
+  // screen is behind them. A rebuild is triggered below only for a story the edition never saw.
   const handleRefreshAllFeeds = async () => {
     if (sources.length === 0) {
       showToast('Add or import subscriptions before refreshing feeds');
@@ -3272,6 +3291,12 @@ export default function App() {
       setFeedStreamArticles(outcome.articles);
       setFeedStreamRenderKey(prev => prev + 1);
       showToast(refreshAllToast(outcome.rows, outcome.articles.length));
+      // A refresh reads the networks again, so it can bring a story the edition never saw. If it
+      // did, Today is behind the library and is built again from what was just read, rather than
+      // waiting for the next visit to notice.
+      if (!loadingDigest && !freshRoundPendingRef.current && hasNewerThan(outcome.articles, digest)) {
+        generateDigest();
+      }
     } catch (e) {
       showToast(REFRESH_ALL_TRANSPORT_TOAST);
     } finally {

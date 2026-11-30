@@ -19,3 +19,23 @@ export function isPublishedToday(item: { publishedAtMs?: number }, nowMs: number
 export function todaysEntries<T extends { publishedAtMs?: number }>(items: T[], nowMs: number = Date.now()): T[] {
   return (Array.isArray(items) ? items : []).filter(item => isPublishedToday(item, nowMs));
 }
+
+// The newest publication date in a list, or 0 when nothing carries one. Undated feeds cannot
+// prove they are newer than anything, so they never count here.
+function newestPublishedAt(items: Array<{ publishedAtMs?: number }> | undefined | null): number {
+  return (Array.isArray(items) ? items : []).reduce((newest, item) => {
+    const published = Number(item?.publishedAtMs);
+    return Number.isFinite(published) && published > newest ? published : newest;
+  }, 0);
+}
+
+// A feed refresh has just read the library. If it came back with a story published after every
+// story in the edition on screen, the edition is behind the feeds and needs building again.
+// Comparing the lists is what keeps a refresh that brought nothing new from rebuilding the page.
+export function hasNewerThan(
+  items: Array<{ publishedAtMs?: number }> | undefined | null,
+  edition: Array<{ publishedAtMs?: number }> | undefined | null,
+): boolean {
+  const newest = newestPublishedAt(items);
+  return newest > 0 && newest > newestPublishedAt(edition);
+}

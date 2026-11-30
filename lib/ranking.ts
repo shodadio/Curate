@@ -303,11 +303,18 @@ export const finishedLikeVotes = (
 };
 
 // Recency from the feed's own publication date, falling back to a neutral value.
+//
+// The edition only draws on the last day of publishing, so its clock is hours, not days. A
+// five-day constant made every candidate in that day look equally new: a piece published at
+// midnight and one published an hour ago differed by a couple of points, which a topic match or
+// the tie-breaker could erase. Twelve hours keeps this morning's stories ahead of last night's.
+const RECENCY_HALF_LIFE_HOURS = 12;
+
 export const recencyWeight = (item: { publishedAtMs?: number }, nowMs: number = Date.now()): number => {
   const published = Number(item?.publishedAtMs);
   if (!Number.isFinite(published) || published <= 0) return 0.45;
-  const ageDays = Math.max(0, (nowMs - published) / (24 * 60 * 60 * 1000));
-  return Math.exp(-ageDays / 5);
+  const ageHours = Math.max(0, (nowMs - published) / (60 * 60 * 1000));
+  return Math.pow(0.5, ageHours / RECENCY_HALF_LIFE_HOURS);
 };
 
 // How fresh an article is, in words, for the editorial "why" line.
@@ -486,7 +493,9 @@ export const denseFeedbackScores = (
 // The weights that turn ranking inputs into one comparable score. Exported so the tests can
 // name them instead of hard-coding magic numbers.
 export const SCORE_WEIGHTS = {
-  recency: 45,
+  // Worth more than a stated interest (25) and any tie-break, so a story that just landed leads
+  // the day it belongs to; semantic fit still outweighs it for an older piece.
+  recency: 60,
   semantic: 120,
   jitter: 12,
   // Bigger than the tie-breaker's swing (12), so luck cannot float a stub above its own story, and
@@ -650,8 +659,15 @@ export function buildDeterministicDigest(rankedItems: any[], options: DigestSele
   const stretchTarget = stretchTargetFor(options.serendipityDial, options.itemCount);
   const stretchItems: any[] = [];
   if (stretchTarget > 0) {
+    // A stretch slot is for a story the edition would otherwise leave out. A card the selector
+    // takes anyway is not a stretch, and labelling it one pushed the freshest story into a sidenote
+    // it never earned: the edition held every candidate, so nothing was being widened at all.
+    const otherwiseChosen = new Set(
+      rankedItems.slice(0, Math.max(0, options.itemCount - stretchTarget)).map(item => item.id),
+    );
     for (const item of rankedItems) {
       if (stretchItems.length >= stretchTarget) break;
+      if (otherwiseChosen.has(item.id)) continue;
       const source = item.source || '';
       const folder = item.folder || '';
       if (familiarSources.has(source) || familiarFolders.has(folder)) continue;

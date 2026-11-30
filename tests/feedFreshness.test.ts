@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { isPublishedToday, todaysEntries } from '../lib/feedFreshness.ts';
+import { hasNewerThan, isPublishedToday, todaysEntries } from '../lib/feedFreshness.ts';
 
 // Local times on purpose: the cutoff is the reader's own midnight.
 const at = (iso: string) => new Date(iso).getTime();
@@ -38,6 +38,16 @@ test('the narrowed stream keeps its order and drops everything older', () => {
     { id: 'earlier today', publishedAtMs: at('2026-11-28T06:00:00') },
   ];
   assert.deepEqual(todaysEntries(entries, now).map(entry => entry.id), ['newest', 'earlier today']);
+});
+
+test('a feed refresh only asks for a rebuild when it brought something newer', () => {
+  const edition = [{ publishedAtMs: at('2026-11-28T10:00:00') }];
+  assert.equal(hasNewerThan([{ publishedAtMs: at('2026-11-28T11:00:00') }], edition), true);
+  assert.equal(hasNewerThan([{ publishedAtMs: at('2026-11-28T09:00:00') }], edition), false);
+  assert.equal(hasNewerThan([], edition), false, 'nothing came back to pick up');
+  assert.equal(hasNewerThan([{}], edition), false, 'an undated feed proves nothing');
+  assert.equal(hasNewerThan([{ publishedAtMs: at('2026-11-28T11:00:00') }], []), true,
+    'an empty edition is behind any dated story');
 });
 
 test('an empty or missing list narrows to nothing rather than failing', () => {
