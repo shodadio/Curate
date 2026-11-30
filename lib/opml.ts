@@ -52,6 +52,11 @@ export function parseOpmlText(opmlText: string): OpmlParseResult {
   const failures: OpmlFailure[] = [];
   const seenUrls = new Set<string>();
 
+  // The scan below tests one position at a time. Sticky matchers anchor there without copying
+  // the rest of the document, which a slice per '<' would do.
+  const closingOutline = /<\/(?:[\w.-]+:)?outline\s*>/iy;
+  const openingOutline = /<(?:[\w.-]+:)?outline(?=[\s/>])/iy;
+
   // Scan outline tags without treating a '>' inside a quoted attribute as the end of a tag.
   const outlineTags: string[] = [];
   let cursor = 0;
@@ -72,15 +77,16 @@ export function parseOpmlText(opmlText: string): OpmlParseResult {
       continue;
     }
 
-    const remainder = opmlText.slice(cursor);
-    const closingTag = remainder.match(/^<\/(?:[\w.-]+:)?outline\s*>/i);
+    closingOutline.lastIndex = cursor;
+    const closingTag = closingOutline.exec(opmlText);
     if (closingTag) {
       outlineTags.push(closingTag[0]);
       cursor += closingTag[0].length;
       continue;
     }
 
-    const openingTag = remainder.match(/^<(?:[\w.-]+:)?outline(?=[\s/>])/i);
+    openingOutline.lastIndex = cursor;
+    const openingTag = openingOutline.exec(opmlText);
     if (!openingTag) {
       cursor += 1;
       continue;
