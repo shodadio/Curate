@@ -32,7 +32,7 @@ import { readBackupFile, restorePlan } from '../lib/backup';
 import { migrateStoredMarkdown } from '../lib/markdownMigration';
 import { migrateStoryIds } from '../lib/storyIdMigration';
 import { editionDayLabel, editionMinutes as editionMinutesFor, readEditions, recordEdition, type Edition } from '../lib/editions';
-import { hasNewerThan, publishDateLabel, todaysEntries } from '../lib/feedFreshness';
+import { hasNewerThan, msUntilNextLocalMidnight, publishDateLabel, todaysEntries } from '../lib/feedFreshness';
 import { isDegenerateDescription } from '../lib/sourceMetadata';
 import { formatBytes, measureStorage, pruneArticleBodies, pruneReadingStats, type StorageReport } from '../lib/storageHealth';
 import { activeSources, applyFeedFailures, matchFailedSource, resumeFeed } from '../lib/sourceRetirement';
@@ -3888,6 +3888,16 @@ export default function App() {
     }, 90);
     return () => window.clearTimeout(timer);
   }, [selectedArticle?.id]);
+
+  // An article can sit open across midnight, and its dateline is a fact about the reader's day.
+  // Wake once when the day turns; the masthead reads the clock again on that render, so it stops
+  // calling yesterday "Today".
+  const [readerDayTick, setReaderDayTick] = useState(0);
+  useEffect(() => {
+    if (!selectedArticle) return;
+    const timer = window.setTimeout(() => setReaderDayTick(tick => tick + 1), msUntilNextLocalMidnight() + 1000);
+    return () => window.clearTimeout(timer);
+  }, [selectedArticle?.id, readerDayTick]);
 
   const getCardActions = (itemId: string) => {
     const stats = readingStats[itemId] || {};

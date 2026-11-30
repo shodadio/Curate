@@ -39,6 +39,15 @@ export function publishDateLabel(
   return new Date(published).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
+// How long a page has left before the reader's calendar turns. A page that stays open across
+// midnight needs this once, to notice; the caller adds its own margin because a sleeping tab can
+// miss the exact minute.
+export function msUntilNextLocalMidnight(nowMs: number = Date.now()): number {
+  const now = new Date(nowMs);
+  const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
+  return Math.max(0, nextMidnight - nowMs);
+}
+
 // The newest publication date in a list, or 0 when nothing carries one. Undated feeds cannot
 // prove they are newer than anything, so they never count here.
 function newestPublishedAt(items: Array<{ publishedAtMs?: number }> | undefined | null): number {

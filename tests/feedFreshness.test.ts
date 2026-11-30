@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { hasNewerThan, isPublishedToday, publishDateLabel, todaysEntries } from '../lib/feedFreshness.ts';
+import { hasNewerThan, isPublishedToday, msUntilNextLocalMidnight, publishDateLabel, todaysEntries } from '../lib/feedFreshness.ts';
 
 // Local times on purpose: the cutoff is the reader's own midnight.
 const at = (iso: string) => new Date(iso).getTime();
@@ -64,6 +64,13 @@ test('a card dateline follows the reader\'s calendar, not the server\'s', () => 
     'Nov 30, 2026',
     'a future-dated post is dated rather than claimed for today',
   );
+});
+
+test('a page can tell how long its reader\'s day has left', () => {
+  assert.equal(msUntilNextLocalMidnight(new Date(2026, 10, 30, 12, 0).getTime()), 12 * 60 * 60 * 1000);
+  assert.equal(msUntilNextLocalMidnight(new Date(2026, 10, 30, 23, 59).getTime()), 60 * 1000);
+  // Exactly on midnight the next turn is a whole day away, never nothing.
+  assert.equal(msUntilNextLocalMidnight(new Date(2026, 10, 30, 0, 0).getTime()), 24 * 60 * 60 * 1000);
 });
 
 test('a card the server never dated keeps the label it was given', () => {
