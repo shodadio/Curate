@@ -88,3 +88,9 @@ Skills router `ask-matt` (the `matt_pocock_skills__skill_ask_matt` tool). Follow
 recommended flow before starting implementation. This replaces recalling individual
 skills from memory; a trivial fix or a question needs no routing.
 
+If the router is not available in this environment, do not skip it silently. Check once
+against the actual tool list, continue using the skills this harness does list and the
+repository's own conventions, and name the gap in **Open** ("ask-matt router
+unavailable; work not routed") in the reply that reports the work. Unrouted work is
+never presented as routed.
+
