@@ -4788,6 +4788,10 @@ export default function App() {
   const speechPercent = speechProgress.total > 0
     ? Math.min(100, Math.round((speechProgress.index / speechProgress.total) * 100))
     : 0;
+  // A Kokoro load started by Listen runs before the first sentence exists, so the bar reports the
+  // download until the voice is ready: there is nothing to pause and no sentence to count.
+  const kokoroPreparing = readAloudActive && speechEngine === 'kokoro' && kokoroState.status === 'downloading';
+  const speechBarPercent = kokoroPreparing ? Math.round(kokoroState.progress * 100) : speechPercent;
 
   // Which paragraph the reader is on now: the first one still in view below the sticky header.
   const readerParagraphOnScreen = () => {
@@ -5358,12 +5362,12 @@ export default function App() {
                 <div
                   className="reader-track h-[3px] overflow-hidden"
                   role="progressbar"
-                  aria-valuenow={speechPercent}
+                  aria-valuenow={speechBarPercent}
                   aria-valuemin={0}
                   aria-valuemax={100}
-                  aria-label="Read aloud progress"
+                  aria-label={kokoroPreparing ? 'Kokoro voice loading progress' : 'Read aloud progress'}
                 >
-                  <div className="reader-fill h-full transition-all duration-500" style={{ width: `${speechPercent}%` }} />
+                  <div className="reader-fill h-full transition-all duration-500" style={{ width: `${speechBarPercent}%` }} />
                 </div>
 
                 <div className="flex items-center gap-2 p-2 pl-3">
@@ -5373,9 +5377,10 @@ export default function App() {
                       if (readAloudActive) handleToggleReadAloud(selectedArticle);
                       else startSpeech(selectedArticle);
                     }}
-                    className="reader-play flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition"
-                    title={readAloudActive && !speechPaused ? 'Pause' : 'Play'}
-                    aria-label={readAloudActive && !speechPaused ? 'Pause reading aloud' : readAloudActive ? 'Resume reading aloud' : 'Start reading aloud'}
+                    className="reader-play flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition disabled:opacity-40"
+                    disabled={kokoroPreparing}
+                    title={kokoroPreparing ? 'Loading the voice' : readAloudActive && !speechPaused ? 'Pause' : 'Play'}
+                    aria-label={kokoroPreparing ? 'Loading the Kokoro voice' : readAloudActive && !speechPaused ? 'Pause reading aloud' : readAloudActive ? 'Resume reading aloud' : 'Start reading aloud'}
                   >
                     {readAloudActive && !speechPaused
                       ? <Pause className="w-3.5 h-3.5 fill-current" />
@@ -5384,12 +5389,16 @@ export default function App() {
 
                   <div className="min-w-0 flex-1 pl-1">
                     <p className="reader-ink truncate text-[0.8rem] font-semibold">
-                      {readAloudActive ? (speechPaused ? 'Paused' : 'Listening') : 'Ready to listen'}
+                      {kokoroPreparing
+                        ? 'Loading Kokoro'
+                        : readAloudActive ? (speechPaused ? 'Paused' : 'Listening') : 'Ready to listen'}
                     </p>
                     <p className="reader-dim truncate text-[0.68rem] tabular-nums">
-                      {readAloudActive
-                        ? `${speechPercent}% · ${Math.min(speechProgress.index + 1, speechProgress.total || 1)} of ${speechProgress.total || 1} sentences`
-                        : `${speechVoiceLabel} at ${speechRate.toFixed(2)}×`}
+                      {kokoroPreparing
+                        ? `${speechBarPercent}% · downloading the voice, then it reads`
+                        : readAloudActive
+                          ? `${speechPercent}% · ${Math.min(speechProgress.index + 1, speechProgress.total || 1)} of ${speechProgress.total || 1} sentences`
+                          : `${speechVoiceLabel} at ${speechRate.toFixed(2)}×`}
                     </p>
                   </div>
 
