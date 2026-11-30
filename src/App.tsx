@@ -79,7 +79,7 @@ import {
   speechVoiceChoices,
   splitIntoSentences,
 } from '../lib/speech';
-import { KOKORO_DEFAULT_VOICE_ID, findKokoroVoice, type KokoroDevice } from '../lib/kokoroVoices';
+import { KOKORO_DEFAULT_VOICE_ID, detectKokoroDevice, findKokoroVoice, type KokoroDevice } from '../lib/kokoroVoices';
 import { PIPER_DEFAULT_VOICE_ID, findPiperVoice } from '../lib/piperVoices';
 import {
   SPEECH_ENGINE_STORAGE_KEY,
@@ -1539,6 +1539,19 @@ export default function App() {
   );
   const [kokoroState, setKokoroState] = useState<VoiceDownloadState>({ status: 'idle', progress: 0 });
   const [kokoroDevice, setKokoroDevice] = useState<KokoroDevice | null>(null);
+
+  // Which copy of the model this machine will fetch is decided before the download starts, so
+  // the settings can quote 332 MB on a graphics card rather than the processor's 110 MB.
+  useEffect(() => {
+    if (speechEngine !== 'kokoro' || kokoroDevice) return;
+    let active = true;
+    void detectKokoroDevice().then(device => {
+      if (active) setKokoroDevice(current => current ?? device);
+    });
+    return () => {
+      active = false;
+    };
+  }, [speechEngine, kokoroDevice]);
 
   useEffect(() => {
     safeSetItem(SPEECH_VOICE_STORAGE_KEY, speechVoiceUri);

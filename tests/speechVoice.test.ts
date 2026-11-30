@@ -3,7 +3,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pcm16ToWavBytes, silentWavDataUri, trimSilenceWav } from '../lib/wav.ts';
 import { PIPER_DEFAULT_VOICE_ID, PIPER_VOICES, findPiperVoice, piperDownloadMb } from '../lib/piperVoices.ts';
-import { KOKORO_DEFAULT_VOICE_ID, KOKORO_VOICES, findKokoroVoice, kokoroDownloadMb } from '../lib/kokoroVoices.ts';
+import {
+  KOKORO_DEFAULT_VOICE_ID,
+  KOKORO_VOICES,
+  detectKokoroDevice,
+  findKokoroVoice,
+  kokoroDeviceFor,
+  kokoroDownloadMb,
+} from '../lib/kokoroVoices.ts';
 import { carrySpeechFallback, kokoroStatusLabel, piperStatusLabel } from '../lib/readAloud.ts';
 
 const ascii = (bytes: Uint8Array, offset: number, length: number) =>
@@ -137,9 +144,22 @@ test('a Kokoro voice that is no longer offered falls back to the default', () =>
   assert.equal(kokoroDownloadMb(null), kokoroDownloadMb('wasm'));
 });
 
+test('the quoted Kokoro download is the one this machine will actually fetch', async () => {
+  // A machine with a graphics card gets the full model, so its quote is the larger one
+  assert.equal(await detectKokoroDevice({ gpu: { requestAdapter: async () => ({}) } }), 'webgpu');
+  assert.equal(kokoroDownloadMb(await detectKokoroDevice({ gpu: { requestAdapter: async () => ({}) } })), 332);
+  // No graphics card at all, a refused adapter, and a browser that throws all quote the floor
+  assert.equal(await detectKokoroDevice({}), 'wasm');
+  assert.equal(await detectKokoroDevice({ gpu: { requestAdapter: async () => null } }), 'wasm');
+  assert.equal(await detectKokoroDevice({ gpu: { requestAdapter: async () => { throw new Error('refused'); } } }), 'wasm');
+  assert.equal(kokoroDeviceFor(true), 'webgpu');
+  assert.equal(kokoroDownloadMb('wasm'), 110);
+});
+
 test('Kokoro says what it is doing, and which backend it landed on', () => {
   const emma = findKokoroVoice('bf_emma');
   assert.match(kokoroStatusLabel({ status: 'idle', progress: 0 }, emma, null), /110 MB/);
+  assert.match(kokoroStatusLabel({ status: 'idle', progress: 0 }, emma, 'webgpu'), /332 MB/);
   assert.match(kokoroStatusLabel({ status: 'downloading', progress: 0.42 }, emma, null), /42%/);
   assert.match(kokoroStatusLabel({ status: 'ready', progress: 1 }, emma, 'webgpu'), /graphics card/);
   assert.match(kokoroStatusLabel({ status: 'ready', progress: 1 }, emma, 'wasm'), /processor/);

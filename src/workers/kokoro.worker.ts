@@ -2,6 +2,7 @@
 // solid compute, and on a device without a graphics card it is seconds. Doing that on the page
 // would stall scrolling and taps mid-article.
 import { KokoroTTS } from 'kokoro-js';
+import { detectKokoroDevice } from '../../lib/kokoroVoices';
 import { pcm16ToWavBytes } from '../../lib/wav';
 
 const MODEL_ID = 'onnx-community/Kokoro-82M-v1.0-ONNX';
@@ -27,16 +28,8 @@ let device: 'webgpu' | 'wasm' = 'wasm';
 // The graphics card is where Kokoro is quick enough to keep up with a reading. Without one the
 // quantised model runs on the processor: a quarter of the download, several times slower.
 async function chooseBackend(): Promise<{ device: 'webgpu' | 'wasm'; dtype: 'fp32' | 'q8' }> {
-  const gpu = (navigator as unknown as { gpu?: { requestAdapter: (options?: unknown) => Promise<unknown> } }).gpu;
-  if (gpu) {
-    try {
-      const adapter = await gpu.requestAdapter({ powerPreference: 'high-performance' });
-      if (adapter) return { device: 'webgpu', dtype: 'fp32' };
-    } catch {
-      // A refused adapter is a reason to use the processor, not to fail the reading
-    }
-  }
-  return { device: 'wasm', dtype: 'q8' };
+  const device = await detectKokoroDevice();
+  return { device, dtype: device === 'webgpu' ? 'fp32' : 'q8' };
 }
 
 // Kokoro hands back floating point samples. The rest of the app — the player, the silence

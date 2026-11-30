@@ -58,3 +58,25 @@ export function findKokoroVoice(id: string): KokoroVoice {
 export function kokoroDownloadMb(device: KokoroDevice | null): number {
   return (device === 'webgpu' ? KOKORO_WEBGPU_DOWNLOAD_MB : KOKORO_WASM_DOWNLOAD_MB) + KOKORO_RUNTIME_DOWNLOAD_MB;
 }
+
+// The backend the model will run on, from the one question that decides it: did this machine
+// offer a graphics card? Its download size follows from the answer, so both the worker that
+// loads the model and the screen that quotes the size ask it the same way.
+export function kokoroDeviceFor(adapter: boolean): KokoroDevice {
+  return adapter ? 'webgpu' : 'wasm';
+}
+
+// Which copy this machine will actually fetch, asked before the download starts so the size can
+// be quoted honestly. No graphics card, a refused adapter and a browser that throws all fall
+// back to the processor, which is the same floor the worker lands on.
+export async function detectKokoroDevice(
+  machine: { gpu?: unknown } | undefined = (globalThis as { navigator?: { gpu?: unknown } }).navigator,
+): Promise<KokoroDevice> {
+  const gpu = machine?.gpu as { requestAdapter?: (options?: unknown) => Promise<unknown> } | undefined;
+  if (typeof gpu?.requestAdapter !== 'function') return 'wasm';
+  try {
+    return kokoroDeviceFor(Boolean(await gpu.requestAdapter({ powerPreference: 'high-performance' })));
+  } catch {
+    return 'wasm';
+  }
+}
