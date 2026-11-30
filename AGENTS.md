@@ -54,7 +54,7 @@ the default for every turn, not something to wait to be asked for.
    longer list means the options have not been judged.
 6. **Say when there is nothing left.** If a turn made no substantive change — a question answered,
    an investigation that found nothing, a check that passed with no edits — say so plainly in
-   **Open** and stop. Never invent chips to fill the space.
+   **Open**, and leave out ranked chips rather than inventing them to fill the space.
 
 Each chip carries its reason. A ranking without a why is not a recommendation.
 
@@ -65,9 +65,9 @@ Every chip set ends with the same chip, after the ranked ones:
 - run `/ask-matt` — when none of the above is the next step, the router names the flow
   that fits (ask in words where the client offers no such command).
 
-It is a standing pointer for the reader, not work this repository is waiting on, so it
-keeps its place even on a turn where rule 6 applies, and it never takes the recommended
-slot from a real chip.
+It is a pointer for the reader, not work this repository is waiting on, so it is never
+ranked and never takes the recommended slot. Rule 6's silence covers the ranked chips only:
+a turn with nothing to recommend still ends with this line.
 
 ### Worked example
 
