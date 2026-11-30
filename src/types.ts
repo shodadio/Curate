@@ -80,3 +80,42 @@ export interface SourceItem {
   descriptionCheckedAt?: number;
   descriptionFetchFailed?: boolean;
 }
+
+export type TabId = 'today' | 'saved' | 'sources' | 'settings' | 'feeds';
+
+export interface UsageStats {
+  today?: import('../lib/usageView').UsageBucketView;
+  week?: import('../lib/usageView').UsageBucketView;
+  month?: import('../lib/usageView').UsageBucketView;
+  days?: import('../lib/usageView').UsageBucketView[];
+  usdPerGbp?: number;
+  peakNow?: boolean;
+  rates?: { inputMiss: number; inputHit: number; output: number };
+  retentionDays?: number;
+}
+
+export interface SemanticSummary {
+  feedbackExamples: number;
+  providerVectors: number;
+  deprioritized: number;
+  localEngine?: boolean;
+}
+
+export interface ReadingSignals {
+  moreTopics: string[];
+  lessTopics: string[];
+  moreIds: string[];
+  lessIds: string[];
+  more: string[];
+  less: string[];
+}
+
+export interface SemanticFeedbackItem {
+  id: string;
+  vote: 'like' | 'dislike';
+  title: string;
+  text: string;
+  timestamp: number;
+  source?: string;
+  folder?: string;
+}
