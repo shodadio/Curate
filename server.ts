@@ -1503,7 +1503,7 @@ async function startServer() {
         const readingPoolById = new Map<string, any>(candidatePool.map(item => [item.id, item]));
         const knownVoteIds = new Set(feedbackExamples.map(entry => entry.id));
         feedbackExamples.push(...finishedLikeVotes(
-          req.body.readingStats as Record<string, { finished?: boolean; lastRead?: number }>,
+          body.readingStats,
           readingPoolById,
           knownVoteIds,
           40 - feedbackExamples.length,
@@ -1516,31 +1516,14 @@ async function startServer() {
       candidatePool = candidatePool.filter(item => !lessIds.includes(item.id));
 
       // Freshness: what the browser already showed, so a refresh never repeats itself.
-      const recentlyShown: Array<{ id: string; shownAt: number }> = Array.isArray(req.body.recentlyShown)
-        ? req.body.recentlyShown
-            .filter((entry: any) => entry && typeof entry.id === 'string' && Number.isFinite(entry.shownAt))
-            .slice(-200)
-            .map((entry: any) => ({ id: entry.id, shownAt: Number(entry.shownAt) }))
-        : [];
-      const previousDigestIds = new Set<string>(
-        Array.isArray(req.body.previousDigestIds)
-          ? req.body.previousDigestIds.filter((id: any) => typeof id === 'string')
-          : []
-      );
+      const recentlyShown = body.recentlyShown;
+      const previousDigestIds = new Set<string>(body.previousDigestIds);
       // Saved, opened, voted and hidden pieces are already dealt with; a refresh must not hand
       // them back. The browser knows which ones those are, so it sends their ids.
-      const actionedIds = new Set<string>(
-        Array.isArray(req.body.actionedIds)
-          ? req.body.actionedIds.filter((id: any) => typeof id === 'string').slice(0, 600)
-          : []
-      );
+      const actionedIds = new Set<string>(body.actionedIds);
       // Records written before per-story ids named a whole publication. They match no candidate
       // id, so they travel on their own and are compared against each story's legacy id.
-      const legacyIds = new Set<string>(
-        Array.isArray(req.body.legacyIds)
-          ? req.body.legacyIds.filter((id: any) => typeof id === 'string').slice(0, 200)
-          : []
-      );
+      const legacyIds = new Set<string>(body.legacyIds);
       const shownIds = new Set(recentlyShown.map(entry => entry.id));
       const exposurePenalty = buildExposurePenalty(recentlyShown);
 

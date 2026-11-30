@@ -215,6 +215,54 @@ test('a batch is capped at sixteen reads however many rows it is sent', () => {
   assert.equal(parseArticleAuthorsBody({ items }).items.length, 16);
 });
 
+test('a finished read keeps when it was read, and a row that says nothing is dropped', () => {
+  const stats = readReadingStats({
+    finished: { finished: true, lastRead: 1700 },
+    unread: { lastRead: 1800 },
+    bad: { finished: true, lastRead: 'yesterday' },
+    empty: {},
+    listed: ['not', 'a', 'row'],
+  });
+  assert.deepEqual(stats.finished, { finished: true, lastRead: 1700 });
+  assert.deepEqual(stats.unread, { lastRead: 1800 });
+  // A good flag survives a bad timestamp; the timestamp is simply not there.
+  assert.deepEqual(stats.bad, { finished: true });
+  assert.equal(stats.empty, undefined);
+  assert.equal(stats.listed, undefined);
+});
+
+test('the digest request reads what the browser has shown and dealt with at the door', () => {
+  const body = {
+    recentlyShown: [
+      { id: ' old ', shownAt: 1 },
+      { id: '', shownAt: 2 },
+      { id: 'nameless-time', shownAt: 'later' },
+      'junk',
+      { id: 'new', shownAt: 3 },
+    ],
+    previousDigestIds: [' a ', 7, 'b'],
+    actionedIds: Array.from({ length: 605 }, (_, index) => `id${index}`),
+    legacyIds: Array.from({ length: 205 }, (_, index) => `old${index}`),
+  };
+  const parsed = parseCurateBody(body);
+  assert.deepEqual(parsed.recentlyShown, [
+    { id: 'old', shownAt: 1 },
+    { id: 'new', shownAt: 3 },
+  ]);
+  assert.deepEqual(parsed.previousDigestIds, ['a', 'b']);
+  assert.equal(parsed.actionedIds.length, 600);
+  assert.equal(parsed.actionedIds[0], 'id0');
+  assert.equal(parsed.legacyIds.length, 200);
+});
+
+test('only the newest two hundred shown entries survive', () => {
+  const recentlyShown = Array.from({ length: 260 }, (_, index) => ({ id: `id${index}`, shownAt: index }));
+  const parsed = parseCurateBody({ recentlyShown });
+  assert.equal(parsed.recentlyShown.length, 200);
+  assert.equal(parsed.recentlyShown[0].id, 'id60');
+  assert.equal(parsed.recentlyShown[199].id, 'id259');
+});
+
 test('signals and finished-reading marks are kept to the shapes the ranking reads', () => {
   assert.deepEqual(readCurateSignals({ more: [' Space '], lessIds: [7, 'x'] }), {
     moreTopics: ['Space'], lessTopics: [], moreIds: [], lessIds: ['x'],

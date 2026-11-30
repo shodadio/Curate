@@ -227,13 +227,44 @@ export function readCurateSignals(value: unknown): CurateSignals {
   };
 }
 
-export function readReadingStats(value: unknown): Record<string, { finished?: boolean }> {
-  const stats: Record<string, { finished?: boolean }> = {};
+export interface ReadingStatEntry {
+  finished?: boolean;
+  lastRead?: number;
+}
+
+// The reader's tally of what they have read. A row survives only if it says something: a finished
+// flag, or when it was last read. The timestamp is what lets an old favourite fade, so it is kept
+// here rather than left for the route to recover from the raw body.
+export function readReadingStats(value: unknown): Record<string, ReadingStatEntry> {
+  const stats: Record<string, ReadingStatEntry> = {};
   Object.entries(readBody(value)).slice(0, 500).forEach(([key, entry]) => {
     const row = readBody(entry);
-    if (typeof row.finished === 'boolean') stats[key.slice(0, 200)] = { finished: row.finished };
+    const kept: ReadingStatEntry = {};
+    if (typeof row.finished === 'boolean') kept.finished = row.finished;
+    const lastRead = Number(row.lastRead);
+    if (Number.isFinite(lastRead) && lastRead >= 0) kept.lastRead = lastRead;
+    if (kept.finished === undefined && kept.lastRead === undefined) return;
+    stats[key.slice(0, 200)] = kept;
   });
   return stats;
+}
+
+export interface CurateShownEntry {
+  id: string;
+  shownAt: number;
+}
+
+// What the browser last put in front of the reader, newest last. A row without a name or a time
+// cannot say anything about exposure, so it is dropped rather than repaired, and only the most
+// recent page matters to a ranking pass.
+export function readShownEntries(value: unknown): CurateShownEntry[] {
+  return readArray(value).flatMap(entry => {
+    const row = readBody(entry);
+    const id = readString(row.id, 200);
+    const shownAt = Number(row.shownAt);
+    if (!id || !Number.isFinite(shownAt)) return [];
+    return [{ id, shownAt }];
+  }).slice(-200);
 }
 
 export interface CurateFeedbackEntry {
@@ -272,7 +303,14 @@ export function readCurateFeedback(value: unknown): CurateFeedbackEntry[] {
 export interface CurateBody {
   sources: FeedSourceCandidate[];
   signals: CurateSignals;
-  readingStats: Record<string, { finished?: boolean }>;
+  readingStats: Record<string, ReadingStatEntry>;
+  // What the browser knows about the page it is showing: what it has already shown, what the
+  // last edition held, and what the reader has already dealt with. A refresh must not hand any
+  // of it back, so it is read at the door like every other list.
+  recentlyShown: CurateShownEntry[];
+  previousDigestIds: string[];
+  actionedIds: string[];
+  legacyIds: string[];
   serendipityDial: number;
   itemCount: number;
   provider: string;
@@ -297,6 +335,10 @@ export function parseCurateBody(value: unknown, now: number = Date.now()): Curat
     sources: readFeedSources(body.sources),
     signals: readCurateSignals(body.signals),
     readingStats: readReadingStats(body.readingStats),
+    recentlyShown: readShownEntries(body.recentlyShown),
+    previousDigestIds: readStringList(body.previousDigestIds, 2000, 200),
+    actionedIds: readStringList(body.actionedIds, 600, 200),
+    legacyIds: readStringList(body.legacyIds, 200, 200),
     // The controls offer 30% serendipity and six stories; anything else is out of range.
     serendipityDial: readNumber(body.serendipityDial, 30, 0, 100),
     itemCount: readNumber(body.itemCount, 6, 1, 20),
