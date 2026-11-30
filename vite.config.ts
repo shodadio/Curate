@@ -112,7 +112,15 @@ export default defineConfig(({ command }) => {
         workbox: {
           // The speech worker is 640 KB of runtime almost nobody needs on first load, so it is
           // fetched when a downloaded voice is chosen and cached from then on.
-          globIgnores: ['**/piper.worker-*.js'],
+          // Neither neural voice nor the runtime that runs them belongs in the first load: they
+          // are fetched when a voice is chosen and cached from then on by runtimeCaching.
+          globIgnores: [
+            '**/piper.worker-*.js',
+            '**/kokoro.worker-*.js',
+            '**/piper-*.js',
+            '**/ort.min-*.js',
+            '**/ort-wasm-*.wasm',
+          ],
           // The downloaded-voice runtime comes from two CDNs the speech library hard-codes.
           // Keeping them in a cache is what makes the second reading work with no connection;
           // the voice model itself is stored separately, by the library, once it is downloaded.
@@ -144,6 +152,39 @@ export default defineConfig(({ command }) => {
                 cacheableResponse: { statuses: [0, 200] },
               },
             },
+            {
+              // Kokoro's worker arrives only when that voice is chosen, and its runtime is large,
+              // so neither belongs in the first load. Once fetched, both are kept.
+              urlPattern: /\/assets\/kokoro\.worker-[^/]+\.js$/,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'speech-runtime',
+                expiration: { maxEntries: 4, maxAgeSeconds: 60 * 60 * 24 * 365 },
+                cacheableResponse: { statuses: [0, 200] },
+              },
+            },
+            {
+              // The module workers split their speech runtime into its own chunks, which arrive
+              // with the voice and are kept for the next reading.
+              urlPattern: /\/assets\/(?:piper|ort\.min)-[^/]+\.js$/,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'speech-runtime',
+                expiration: { maxEntries: 8, maxAgeSeconds: 60 * 60 * 24 * 365 },
+                cacheableResponse: { statuses: [0, 200] },
+              },
+            },
+            {
+              // The weights are cached by the speech library in the browser's own store; this is
+              // only the runtime that runs them.
+              urlPattern: /\/assets\/ort-wasm[^/]*\.(?:wasm|mjs)$/,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'speech-runtime',
+                expiration: { maxEntries: 8, maxAgeSeconds: 60 * 60 * 24 * 365 },
+                cacheableResponse: { statuses: [0, 200] },
+              },
+            },
           ],
         },
       }),
@@ -152,6 +193,11 @@ export default defineConfig(({ command }) => {
       alias: {
         '@': path.resolve(import.meta.dirname, '.'),
       },
+    },
+    worker: {
+      // The neural voices pull in their own runtime chunks, which the default compiled worker
+      // format cannot carry, so both workers are served as modules.
+      format: 'es',
     },
     server: {
       // HMR is disabled in AI Studio cloud iframe environment to prevent WebSocket closed errors.

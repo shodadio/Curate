@@ -79,9 +79,11 @@ import {
   speechVoiceChoices,
   splitIntoSentences,
 } from '../lib/speech';
+import { KOKORO_DEFAULT_VOICE_ID, findKokoroVoice, type KokoroDevice } from '../lib/kokoroVoices';
 import { PIPER_DEFAULT_VOICE_ID, findPiperVoice } from '../lib/piperVoices';
 import {
   SPEECH_ENGINE_STORAGE_KEY,
+  SPEECH_KOKORO_VOICE_STORAGE_KEY,
   SPEECH_PIPER_VOICE_STORAGE_KEY,
   SPEECH_POSITION_STORAGE_KEY,
   SPEECH_RATE_DEFAULT,
@@ -89,15 +91,17 @@ import {
   SPEECH_RATE_MIN,
   carrySpeechFallback,
   forgetSpeechPosition,
+  kokoroStatusLabel,
   readSpeechPositions,
   rememberSpeechPosition,
   nextUnreadPieces,
   resumeSpeechIndex,
-  type PiperDownloadState,
   type SpeechEngine,
   type SpeechPositions,
+  type VoiceDownloadState,
 } from '../lib/readAloud';
 import { downloadPiperVoice, piperSupported, removePiperVoice, storedPiperVoices, synthesizePiper } from './lib/piper';
+import { prepareKokoro, removeKokoro, synthesizeKokoro } from './lib/kokoro';
 import {
   pauseSpeechAudio,
   playSpeechAudio,
@@ -1491,17 +1495,24 @@ export default function App() {
       : SPEECH_RATE_DEFAULT;
   });
 
-  // Two voices are offered: the device's own and a Piper voice downloaded once and kept on the
-  // device. The device voice is always the floor, so a chosen engine that fails takes nothing
-  // away from the reading.
+  // Three voices are offered: the device's own, a Piper voice downloaded once and kept on the
+  // device, and Kokoro, which is better still and much larger. The device voice is always the
+  // floor, so a chosen engine that fails takes nothing away from the reading.
   const [speechEngine, setSpeechEngine] = useState<SpeechEngine>(() => {
     const saved = safeGetItem(SPEECH_ENGINE_STORAGE_KEY);
-    return saved === 'piper' ? saved : 'device';
+    return saved === 'piper' || saved === 'kokoro' ? saved : 'device';
   });
   const [piperVoiceId, setPiperVoiceId] = useState<string>(
     () => safeGetItem(SPEECH_PIPER_VOICE_STORAGE_KEY) || PIPER_DEFAULT_VOICE_ID
   );
-  const [piperDownloadState, setPiperDownloadState] = useState<PiperDownloadState>({ status: 'idle', progress: 0 });
+  const [piperDownloadState, setPiperDownloadState] = useState<VoiceDownloadState>({ status: 'idle', progress: 0 });
+  // Kokoro keeps its model in the speech worker for the session and its weights in the browser's
+  // cache afterwards, so this state follows what was loaded here rather than the disk.
+  const [kokoroVoiceId, setKokoroVoiceId] = useState<string>(
+    () => safeGetItem(SPEECH_KOKORO_VOICE_STORAGE_KEY) || KOKORO_DEFAULT_VOICE_ID
+  );
+  const [kokoroState, setKokoroState] = useState<VoiceDownloadState>({ status: 'idle', progress: 0 });
+  const [kokoroDevice, setKokoroDevice] = useState<KokoroDevice | null>(null);
 
   useEffect(() => {
     safeSetItem(SPEECH_VOICE_STORAGE_KEY, speechVoiceUri);
@@ -1514,7 +1525,8 @@ export default function App() {
   useEffect(() => {
     safeSetItem(SPEECH_ENGINE_STORAGE_KEY, speechEngine);
     safeSetItem(SPEECH_PIPER_VOICE_STORAGE_KEY, piperVoiceId);
-  }, [speechEngine, piperVoiceId]);
+    safeSetItem(SPEECH_KOKORO_VOICE_STORAGE_KEY, kokoroVoiceId);
+  }, [speechEngine, piperVoiceId, kokoroVoiceId]);
 
   // A downloaded voice lives in this origin's private storage, so whether it is there is asked
   // of the browser rather than remembered here.
@@ -1576,10 +1588,12 @@ export default function App() {
   // What the listening bar, the tooltips and Settings name as the voice in use
   const speechVoiceLabel = React.useMemo(() => {
     if (speechEngine === 'piper') return `${findPiperVoice(piperVoiceId).label} (downloaded)`;
+    if (speechEngine === 'kokoro') return `${findKokoroVoice(kokoroVoiceId).label} (Kokoro)`;
     return activeSpeechVoice ? activeSpeechVoice.name : 'your device voice';
-  }, [speechEngine, piperVoiceId, activeSpeechVoice]);
+  }, [speechEngine, piperVoiceId, kokoroVoiceId, activeSpeechVoice]);
 
   const piperVoiceChoice = findPiperVoice(piperVoiceId);
+  const kokoroVoiceChoice = findKokoroVoice(kokoroVoiceId);
 
   // One entry per voice, English first, by name
   const speechVoiceOptions = React.useMemo(
@@ -3456,16 +3470,19 @@ export default function App() {
     }, gapMs);
   };
 
-  // One neural sentence from the downloaded Piper model. The clip loses the silence its voice
-  // ends a sentence with, which is what had the reading pausing at every full stop for longer
-  // than the punctuation asks for.
+  // One neural sentence, from whichever model was chosen. Both clips lose the silence their
+  // voice opens and closes with, which is what had the reading pausing at every full stop for
+  // longer than the punctuation asks for.
   const renderSpeechChunk = async (text: string): Promise<Blob> => {
-    const blob = await synthesizePiper(piperVoiceId, text);
+    const blob = speechEngine === 'kokoro'
+      ? await synthesizeKokoro(kokoroVoiceId, text)
+      : await synthesizePiper(piperVoiceId, text);
     return trimSpeechSilence(blob);
   };
 
+  // The voice is part of the key, so a change of voice never plays a clip made by the last one
   const speechChunkKey = (text: string) =>
-    `${speechEngine}|${piperVoiceId}|${text}`;
+    `${speechEngine}|${speechEngine === 'kokoro' ? kokoroVoiceId : piperVoiceId}|${text}`;
 
   // A neural voice that fails halfway must not silence the article: the rest of the reading
   // continues in the device voice, from the sentence it had reached.
@@ -3474,7 +3491,7 @@ export default function App() {
     stopSpeechAudio();
     speechVoiceFallbackRef.current = true;
     const detail = reason instanceof Error && reason.message ? ` (${reason.message})` : '';
-    const which = 'The downloaded voice';
+    const which = speechEngine === 'kokoro' ? 'The Kokoro voice' : 'The downloaded voice';
     showToast(`${which} could not speak that passage${detail} — carrying on with ${speechVoiceLabel}.`);
     speakDeviceChunk();
   };
@@ -3594,13 +3611,25 @@ export default function App() {
     speechArticleItemRef.current = article;
     speechStartedRef.current = false;
     storeSpeechPosition(article.id, first, queue.length, queue[first].paragraphIndex);
-    // Starting a reading must never quietly pull down a 60 MB voice mid-sentence, and a piece
-    // following a refused one stays on the device voice instead of retrying the voice that
-    // just refused.
-    const piperNotReady = speechEngine === 'piper' && piperDownloadState.status !== 'ready';
-    speechVoiceFallbackRef.current = carrySpeechFallback(keepFallback, speechEngine, piperDownloadState.status === 'ready');
-    if (piperNotReady) {
+    // Starting a reading must never quietly pull down a Piper voice mid-sentence, and a piece
+    // following a refused one stays on the device voice instead of retrying the voice that just
+    // refused. Kokoro is the other way round: pressing Listen fetches whatever is missing and
+    // reads as soon as it arrives, which is what a reload would otherwise cost.
+    const piperVoiceMissing = speechEngine === 'piper' && piperDownloadState.status !== 'ready';
+    const kokoroNotLoaded = speechEngine === 'kokoro'
+      && kokoroState.status !== 'ready'
+      && kokoroState.status !== 'downloading';
+    speechVoiceFallbackRef.current = carrySpeechFallback(
+      keepFallback,
+      speechEngine,
+      speechEngine === 'piper' ? !piperVoiceMissing : true,
+    );
+    if (piperVoiceMissing) {
       showToast('Download that voice in Settings → Read aloud first — using your device voice meanwhile.');
+    }
+    if (kokoroNotLoaded) {
+      void handlePrepareKokoro();
+      showToast('Loading Kokoro — the reading starts as soon as it is ready.');
     }
     if (speechEngine !== 'device' && !speechVoiceFallbackRef.current) primeSpeechAudio();
     setSpeechArticleId(article.id);
@@ -3710,6 +3739,10 @@ export default function App() {
       showToast('Download that voice first — the device voice is the one you would hear now.');
       return;
     }
+    // Hearing the voice is also a way to ask for it: the same on-demand load, then the preview
+    if (speechEngine === 'kokoro' && kokoroState.status !== 'ready') {
+      void handlePrepareKokoro();
+    }
 
     stopSpeech();
 
@@ -3750,6 +3783,33 @@ export default function App() {
       await removePiperVoice(piperVoiceId);
       setPiperDownloadState({ status: 'idle', progress: 0 });
       showToast(`${piperVoiceChoice.label} was removed from this device.`);
+    } catch (error: any) {
+      showToast(error?.message || 'That voice could not be removed.');
+    }
+  };
+
+  const handlePrepareKokoro = async () => {
+    setKokoroState({ status: 'downloading', progress: 0 });
+    try {
+      const device = await prepareKokoro(fraction => {
+        setKokoroState({ status: 'downloading', progress: fraction });
+      });
+      setKokoroDevice(device);
+      setKokoroState({ status: 'ready', progress: 1 });
+      showToast(`Kokoro is ready — ${kokoroVoiceChoice.label} reads aloud from now on.`);
+    } catch (error: any) {
+      const message = error?.message || 'The Kokoro voice did not load.';
+      setKokoroState({ status: 'error', progress: 0, error: message });
+      showToast(message);
+    }
+  };
+
+  const handleRemoveKokoro = async () => {
+    try {
+      await removeKokoro();
+      setKokoroState({ status: 'idle', progress: 0 });
+      setKokoroDevice(null);
+      showToast('Kokoro was removed from this device.');
     } catch (error: any) {
       showToast(error?.message || 'That voice could not be removed.');
     }
@@ -4744,6 +4804,10 @@ export default function App() {
   const speechPercent = speechProgress.total > 0
     ? Math.min(100, Math.round((speechProgress.index / speechProgress.total) * 100))
     : 0;
+  // A Kokoro load started by Listen runs before the first sentence exists, so the bar reports the
+  // download until the voice is ready: there is nothing to pause and no sentence to count.
+  const kokoroPreparing = readAloudActive && speechEngine === 'kokoro' && kokoroState.status === 'downloading';
+  const speechBarPercent = kokoroPreparing ? Math.round(kokoroState.progress * 100) : speechPercent;
 
   // Which paragraph the reader is on now: the first one still in view below the sticky header.
   const readerParagraphOnScreen = () => {
@@ -5314,12 +5378,12 @@ export default function App() {
                 <div
                   className="reader-track h-[3px] overflow-hidden"
                   role="progressbar"
-                  aria-valuenow={speechPercent}
+                  aria-valuenow={speechBarPercent}
                   aria-valuemin={0}
                   aria-valuemax={100}
-                  aria-label="Read aloud progress"
+                  aria-label={kokoroPreparing ? 'Kokoro voice loading progress' : 'Read aloud progress'}
                 >
-                  <div className="reader-fill h-full transition-all duration-500" style={{ width: `${speechPercent}%` }} />
+                  <div className="reader-fill h-full transition-all duration-500" style={{ width: `${speechBarPercent}%` }} />
                 </div>
 
                 <div className="flex items-center gap-2 p-2 pl-3">
@@ -5329,9 +5393,10 @@ export default function App() {
                       if (readAloudActive) handleToggleReadAloud(selectedArticle);
                       else startSpeech(selectedArticle);
                     }}
-                    className="reader-play flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition"
-                    title={readAloudActive && !speechPaused ? 'Pause' : 'Play'}
-                    aria-label={readAloudActive && !speechPaused ? 'Pause reading aloud' : readAloudActive ? 'Resume reading aloud' : 'Start reading aloud'}
+                    className="reader-play flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition disabled:opacity-40"
+                    disabled={kokoroPreparing}
+                    title={kokoroPreparing ? 'Loading the voice' : readAloudActive && !speechPaused ? 'Pause' : 'Play'}
+                    aria-label={kokoroPreparing ? 'Loading the Kokoro voice' : readAloudActive && !speechPaused ? 'Pause reading aloud' : readAloudActive ? 'Resume reading aloud' : 'Start reading aloud'}
                   >
                     {readAloudActive && !speechPaused
                       ? <Pause className="w-3.5 h-3.5 fill-current" />
@@ -5340,12 +5405,16 @@ export default function App() {
 
                   <div className="min-w-0 flex-1 pl-1">
                     <p className="reader-ink truncate text-[0.8rem] font-semibold">
-                      {readAloudActive ? (speechPaused ? 'Paused' : 'Listening') : 'Ready to listen'}
+                      {kokoroPreparing
+                        ? 'Loading Kokoro'
+                        : readAloudActive ? (speechPaused ? 'Paused' : 'Listening') : 'Ready to listen'}
                     </p>
                     <p className="reader-dim truncate text-[0.68rem] tabular-nums">
-                      {readAloudActive
-                        ? `${speechPercent}% · ${Math.min(speechProgress.index + 1, speechProgress.total || 1)} of ${speechProgress.total || 1} sentences`
-                        : `${speechVoiceLabel} at ${speechRate.toFixed(2)}×`}
+                      {kokoroPreparing
+                        ? `${speechBarPercent}% · downloading the voice, then it reads`
+                        : readAloudActive
+                          ? `${speechPercent}% · ${Math.min(speechProgress.index + 1, speechProgress.total || 1)} of ${speechProgress.total || 1} sentences`
+                          : `${speechVoiceLabel} at ${speechRate.toFixed(2)}×`}
                     </p>
                   </div>
 
@@ -7045,6 +7114,12 @@ Search for writers, publications, or topics. Curator checks whether each result 
               piperState={piperDownloadState}
               onPiperDownload={handleDownloadPiperVoice}
               onPiperRemove={handleRemovePiperVoice}
+              kokoroVoiceId={kokoroVoiceId}
+              onKokoroVoiceChange={setKokoroVoiceId}
+              kokoroState={kokoroState}
+              kokoroDevice={kokoroDevice}
+              onKokoroPrepare={handlePrepareKokoro}
+              onKokoroRemove={handleRemoveKokoro}
               onPreview={handlePreviewSpeech}
             />
 
