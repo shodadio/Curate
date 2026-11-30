@@ -27,7 +27,7 @@ import { BuildIdentity } from './components/BuildIdentity';
 import { readVideoEmbed, type VideoEmbed } from '../lib/videoEmbed';
 import { loadInterests, saveInterests, emptyInterests, suggestionsFromFolders, TAXONOMY_NOTE, type InterestSet } from './interests';
 import { clearAppData, safeGetItem, safeSetItem, safeSetJson, subscribeToStorageFailures, downloadAppData, readAppData, type StorageFailure } from './storage';
-import { useAutoBackup } from './useAutoBackup';
+import { useAutoBackup, exportBackupToFolder, canExportToFolder } from './useAutoBackup';
 import { readBackupFile, restorePlan } from '../lib/backup';
 import { migrateStoredMarkdown } from '../lib/markdownMigration';
 import { migrateStoryIds } from '../lib/storyIdMigration';
@@ -903,6 +903,22 @@ export default function App() {
   useEffect(() => {
     safeSetJson('curator_editions', editions);
   }, [editions]);
+
+  // The first manual export asks for a folder; later exports open there. A browser without both
+  // pickers keeps the ordinary download, which is always available in an error screen too.
+  const handleExportBackup = async () => {
+    const finish = (message: string) => showToast(message);
+    if (!canExportToFolder()) {
+      finish(downloadAppData() ? 'Library downloaded' : 'Could not export your library');
+      return;
+    }
+    const result = await exportBackupToFolder(readAppData());
+    if (result.kind === 'saved') finish(`Library saved as ${result.name}`);
+    else if (result.kind === 'failed') finish(result.error);
+    else if (result.kind === 'fallback') {
+      finish(downloadAppData() ? 'Library downloaded' : 'Could not export your library');
+    }
+  };
 
   // Restoring replaces what this browser holds with the file's library, then reloads so no
   // screen keeps a value from the profile that was replaced.
@@ -5586,7 +5602,7 @@ export default function App() {
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
-                onClick={() => downloadAppData()}
+                onClick={() => void handleExportBackup()}
                 className="inline-flex min-h-11 items-center rounded-lg border border-[#1c1a17] px-3 font-semibold transition hover:bg-[#1c1a17]/5"
               >
                 Export
@@ -7559,15 +7575,13 @@ Search for writers, publications, or topics. Curator checks whether each result 
               <p className="text-xs leading-relaxed text-[#6f675c]">
                 Everything Curator knows about your reading lives in this browser: the votes that shape
                 the ranking, your saved pieces and your reading history. Keep a copy, and you can bring
-                it back on another device or after clearing this one.
+                it back on another device or after clearing this one. In Chrome or Edge, the first export
+                asks where to keep backups and later exports open in that folder.
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    if (downloadAppData()) showToast('Library downloaded');
-                    else showToast('Could not export your library');
-                  }}
+                  onClick={() => void handleExportBackup()}
                   className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[#d3c7ae] px-3.5 text-xs font-medium text-[#3f3a33] transition hover:border-[#1c1a17] hover:text-[#1c1a17]"
                 >
                   Export a copy
@@ -7601,8 +7615,8 @@ Search for writers, publications, or topics. Curator checks whether each result 
                 <h4 className="text-xs font-semibold uppercase tracking-wide text-[#6f675c]">Automatic backup</h4>
                 {!autoBackup.state.supported ? (
                   <p className="text-xs leading-relaxed text-[#6f675c]">
-                    This browser can only save a copy when you press Export a copy. To keep a file on
-                    this computer up to date by itself, open Curator in Chrome or Edge.
+                    This browser cannot choose a backup folder, so Export a copy saves it the usual way.
+                    To keep a file on this computer up to date by itself, open Curator in Chrome or Edge.
                   </p>
                 ) : !autoBackup.state.fileName ? (
                   <>

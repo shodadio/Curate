@@ -79,8 +79,8 @@ export default defineConfig(({ command }) => {
           short_name: 'Curator',
           description: 'A daily curated reading digest — your personal editor.',
           // Keep the manifest in step with the app's own background and <meta name="theme-color">
-          theme_color: '#020617',
-          background_color: '#020617',
+          theme_color: '#f6f1e7',
+          background_color: '#f6f1e7',
           display: 'standalone',
           start_url: '/',
           scope: '/',

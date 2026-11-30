@@ -4,9 +4,33 @@ import dns from 'dns';
 import net from 'net';
 
 export const MAX_REDIRECTS = 4;
-export const MAX_PAGE_BYTES = 8 * 1024 * 1024;
+// The documented ceiling for one downloaded page: a hostile or broken host must not be
+// able to grow the response string without bound.
+export const MAX_PAGE_BYTES = 2 * 1024 * 1024;
 
 export class BlockedUrlError extends Error {}
+
+// Byte-accurate cap for responses read as UTF-8 strings. A chunk can straddle the
+// ceiling, and a character can span several bytes, so both the raw chunk and the
+// decoded text must be measured before anything is appended. Returns the accumulated
+// text with as much of the chunk as fits; null when the ceiling is already reached or
+// no whole character fits, so the caller can reject an oversized response.
+export function appendWithinByteLimit(current: string, chunk: string, limit: number = MAX_PAGE_BYTES): string | null {
+  const budget = limit - Buffer.byteLength(current, 'utf8');
+  if (budget <= 0) return null;
+  if (Buffer.byteLength(chunk, 'utf8') <= budget) return current + chunk;
+
+  // Walk code points so a multi-byte character is never cut in half.
+  let kept = '';
+  let bytes = 0;
+  for (const character of chunk) {
+    const size = Buffer.byteLength(character, 'utf8');
+    if (bytes + size > budget) break;
+    kept += character;
+    bytes += size;
+  }
+  return kept ? current + kept : null;
+}
 
 const BLOCKED_HOSTNAMES = new Set(['localhost', 'metadata.google.internal']);
 const BLOCKED_HOST_SUFFIXES = ['.localhost', '.local', '.internal', '.home.arpa'];

@@ -9,7 +9,7 @@ import net from 'net';
 import path from 'path';
 import fs from 'fs';
 import { DEFAULT_FEEDS } from './src/defaultFeeds';
-import { MAX_PAGE_BYTES, MAX_REDIRECTS, BlockedUrlError, assertPublicHttpUrl, guardedLookup } from './lib/ssrf';
+import { MAX_PAGE_BYTES, MAX_REDIRECTS, BlockedUrlError, appendWithinByteLimit, assertPublicHttpUrl, guardedLookup } from './lib/ssrf';
 import { clientAddress, parseTrustedHops, type ProxyTrust } from './lib/clientAddress';
 import { DEFAULT_REPO, commitFromEnv, readBuildInfo } from './lib/buildInfo';
 import {
@@ -487,10 +487,20 @@ function requestOnce(url: URL, timeoutMs: number): Promise<{ redirectTo?: string
         }
         res.setEncoding('utf8');
         let text = '';
+        let tooLarge = false;
         res.on('data', (chunk: string) => {
-          if (text.length < MAX_PAGE_BYTES) text += chunk;
+          if (tooLarge) return;
+          const kept = appendWithinByteLimit(text, chunk, MAX_PAGE_BYTES);
+          if (kept === null) {
+            tooLarge = true;
+            reject(new Error(`Page response exceeded the ${MAX_PAGE_BYTES} byte limit.`));
+            res.destroy();
+            return;
+          }
+          text = kept;
         });
         res.on('end', () => {
+          if (tooLarge) return;
           resolve({
             page: {
               ok: status >= 200 && status < 300,
@@ -501,7 +511,10 @@ function requestOnce(url: URL, timeoutMs: number): Promise<{ redirectTo?: string
             }
           });
         });
-        res.on('error', (err) => reject(err instanceof Error ? err : new Error(String(err))));
+        res.on('error', (err) => {
+          if (tooLarge) return;
+          reject(err instanceof Error ? err : new Error(String(err)));
+        });
       },
     );
 
