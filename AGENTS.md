@@ -62,12 +62,12 @@ Each chip carries its reason. A ranking without a why is not a recommendation.
 
 Every chip set ends with the same chip, after the ranked ones:
 
-- run `/ask-matt` — when none of the above is the next step, the router names the flow
-  that fits (ask in words where the client offers no such command).
+- run `/ask-matt` — when none of these is the next step, the router names the flow that fits.
 
 It is a pointer for the reader, not work this repository is waiting on, so it is never
 ranked and never takes the recommended slot. Rule 6's silence covers the ranked chips only:
-a turn with nothing to recommend still ends with this line.
+a turn with nothing to recommend still ends with this line. Where the client offers no such
+command, the same line is asked for in words.
 
 ### Worked example
 
@@ -89,7 +89,7 @@ A finished report is just these blocks, in this order, with nothing added around
 **Next**
 - **Commit the footer fix** — it's finished and uncommitted, so it could be lost in the next pull.
 - *Optional:* test at 320px — cheap, but 360 is the narrowest common phone.
-- run `/ask-matt` — when neither of these is the next step, the router names the flow that fits.
+- run `/ask-matt` — when none of these is the next step, the router names the flow that fits.
 ```
 
 A quiet turn — nothing changed, so no ranked chips, but the standing line stays:
@@ -102,7 +102,7 @@ A quiet turn — nothing changed, so no ranked chips, but the standing line stay
 - Nothing changed; the answer is the whole outcome.
 
 **Next**
-- run `/ask-matt` — when the next step isn't here, the router names the flow that fits.
+- run `/ask-matt` — when none of these is the next step, the router names the flow that fits.
 ```
 
 
