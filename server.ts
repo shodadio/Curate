@@ -52,6 +52,10 @@ dotenv.config();
 // abuse control at this scale and costs nothing per request.
 const ALLOW_SERVER_KEY = process.env.ALLOW_SERVER_KEY === '1';
 const RATE_WINDOW_MS = 60_000;
+// A feed stream reads every feed the caller names, in parallel. Without a ceiling one request
+// could set the server to fetching an arbitrarily long list, so a single request stops here;
+// the answer only reports the feeds it actually read.
+const MAX_STREAM_FEEDS = 60;
 // Rate limits key off the address the trusted proxy appended, never the caller-supplied
 // head of X-Forwarded-For. The hop arithmetic lives in lib/clientAddress.ts.
 const PROXY_TRUST: ProxyTrust = {
@@ -2511,7 +2515,8 @@ CURATION RULES:
     res.json({ articles });
   });
 
-  app.post('/api/feed-stream', async (req, res) => {
+  // Reads up to 60 feeds per request, so it is budgeted like the other multi-fetch routes.
+  app.post('/api/feed-stream', rateLimit('feed-stream', 20), requestBudget('Reading the feeds', 55_000), async (req, res) => {
     try {
       const { sourceTitle, sourceId, sources: clientSources, refreshAll, force } = req.body || {};
       const allSources = Array.isArray(clientSources) && clientSources.length > 0
@@ -2555,6 +2560,9 @@ CURATION RULES:
       } else {
         targetFeeds = allSources.filter((s: any) => s.status !== 'failing').slice(0, 24);
       }
+
+      // The caller decides how long this list is; the server decides how much it will fetch.
+      targetFeeds = targetFeeds.slice(0, MAX_STREAM_FEEDS);
 
       const results = await Promise.allSettled(
         targetFeeds.map(f => fetchFeedWithStatus(f.feedUrl, f.title, f.folder, f.categories, { force: forceNetwork }))
@@ -3320,7 +3328,9 @@ Return a JSON array (wrapped in \`\`\`json ... \`\`\`) where each object has:
   });
 
   // Generated HTML-to-RSS 2.0 endpoint for sites without native RSS
-  app.get('/api/generated-feed', async (req, res) => {
+  // Fetches a page for anyone who asks, so it carries the same per-client budget as the other
+  // one-page readers. The page fetch itself gives up after five seconds.
+  app.get('/api/generated-feed', rateLimit('generated-feed', 20), requestBudget('Generating the feed', 20_000), async (req, res) => {
     try {
       const targetUrl = String(req.query.url || '').trim();
       const feedTitle = String(req.query.title || 'Generated Curator Feed').trim();
