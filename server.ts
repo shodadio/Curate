@@ -1855,18 +1855,10 @@ async function startServer() {
       const dropStaleFromDigest = (pool: any[]) => pool.filter(item => withinDigestWindow(item, digestNowMs));
       candidatePool = dropStaleFromDigest(candidatePool);
 
-      // If pool is sparse, fetch from default verified feeds as supplement
-      if (candidatePool.length < 4) {
-        const defResults = await Promise.allSettled(
-          DEFAULT_FEEDS.map(f => fetchFeedArticles(f.feedUrl, f.title, f.folder))
-        );
-        for (const r of defResults) {
-          if (r.status === 'fulfilled' && Array.isArray(r.value)) {
-            candidatePool.push(...r.value);
-          }
-        }
-        candidatePool = dropStaleFromDigest(candidatePool);
-      }
+      // A sparse pool stays sparse. Topping it up from the starter library put stories from
+      // publications the reader never subscribed to into their edition, which reads as a library
+      // that ignored them rather than a quiet day. The starter list still answers the one case it
+      // belongs to: a browser that has no sources at all (see activeSources above).
 
       // Deduplicate candidates by url or title
       const seenKeys = new Set<string>();
