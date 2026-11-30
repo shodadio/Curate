@@ -183,8 +183,10 @@ export function normaliseForSpeech(text: string): string {
 
   // Remove Markdown formatting while retaining the words it decorates. Blocks come off the
   // same way they do on screen, so the voice reads what the eye saw; the reader's own list
-  // bullet is stripped here, where no eye needs it.
-  out = stripMarkdownEmphasis(stripMarkdownBlocks(out).replace(/^\s*[•·]\s+/gm, ''));
+  // bullet, and the number on an ordered item, are stripped here, where no eye needs them.
+  out = stripMarkdownEmphasis(
+    stripMarkdownBlocks(out).replace(/^\s*[•·]\s+/gm, '').replace(/^\s*\d{1,3}[.)]\s+/gm, ''),
+  );
 
   // Abbreviations, numbers, symbols and currency the engine otherwise spells awkwardly.
   const currencyNames: Record<string, string> = {

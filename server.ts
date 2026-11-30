@@ -34,7 +34,7 @@ import {
 } from './lib/ranking';
 import { parseOpmlText } from './lib/opml';
 import { normalizeFeedUrl } from './lib/sourceDedupe';
-import { articleLooksIncomplete, cleanHtml, htmlToReadableText, trimSummaryFurniture } from './lib/markup';
+import { ARTICLE_BODY_CLEANER_VERSION, articleLooksIncomplete, cleanHtml, htmlToReadableText, trimSummaryFurniture } from './lib/markup';
 import { parseArticleAuthor, parseFeedChannelDescription, parseFeedItemAuthor, parseFeedSiteUrl, parseSitePageDescription } from './lib/sourceMetadata';
 import { buildReadableDigest } from './lib/digestAvailability';
 import { legacyStoryIdFor, storyIdFor } from './lib/storyId';
@@ -1499,12 +1499,9 @@ async function startServer() {
           // A piece with a player is not missing its body: the video is the piece, so the reader
           // gets the summary and the player instead of a line pointing at the video's own page.
           : (video ? summary : (summary + '\n\n' + 'Read the complete article directly at: ' + link)),
-        // This text came from the cleaner that keeps a link's address, so a reader holding it
-        // needs no refresh. Saves written before that change lack the flag and are refreshed.
-        linksCleaned: true,
-        // The same cleaner keeps the pictures and tables the piece carries; a body stored before
-        // it has neither, so the flag marks a body that already holds them.
-        mediaCleaned: true,
+        // This text came from the current cleaner, so a reader holding it needs no refresh.
+        // Saves written by an older one lack the version and are read again once.
+        bodyCleanerVersion: ARTICLE_BODY_CLEANER_VERSION,
         // The feed carried no body: a paid post, an image-only issue, or a feed of descriptions.
         // Such a story only earns a slot in an edition if its page can be read, so the card is
         // not one the reader cannot open.

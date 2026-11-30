@@ -51,8 +51,9 @@ export const stripMarkdownEmphasis = (text: string): string =>
 
 // Block-level Markdown a body can carry: headings, quotes, lists, rules, fences, tables
 // and strikethrough. The words stay; only the scaffolding goes. Shared by the reader and
-// the voice, so the page reads what is spoken. The reader's own list bullet survives:
-// it is the cleaner's doing, not debris, and the voice strips it separately.
+// the voice, so the page reads what is spoken. A role marker the cleaner wrote is taken off
+// with `blockMarker` before this runs, so nothing here has to know about it; a body saved by
+// the older cleaner keeps its `• ` bullets, which this leaves and the voice strips.
 export const stripMarkdownBlocks = (text: string): string =>
   text
     .replace(/^\s{0,3}#{1,6}\s*/gm, '')
@@ -83,6 +84,48 @@ export const isTableBlock = (paragraph: string): boolean => {
   const lines = paragraph.split('\n').map(line => line.trim()).filter(Boolean);
   return lines.length >= 2 && lines.every(line => line.startsWith('|') && line.endsWith('|'));
 };
+
+// ---- Block roles -------------------------------------------------------------
+// A heading, a list item and a quotation are divisions the publisher gave its page, and a stored
+// body is plain text. Each role travels as the marker the reader draws again, the same way a
+// picture and a table do: `## ` for a heading (`###` for a subhead), `- ` or `1. ` for a list item,
+// and `> ` for a quotation. The words are never changed, so a saved body without a reader still
+// reads as prose, and the marker is the one thing the reader takes off before showing the words.
+// A role carries only what drawing it needs: a heading's place in the page's scale (the piece's
+// own title is the h1, so 2 or 3), an item's place in its list, and the block's words with the
+// marker taken off.
+export type BlockMarker =
+  | { role: 'heading'; level: 2 | 3; text: string }
+  | { role: 'quote'; text: string }
+  | { role: 'list-item'; ordered: boolean; text: string };
+
+const HEADING_MARKER = /^(#{2,3})\s+(\S[\s\S]*)$/;
+const QUOTE_MARKER = /^>\s?(\S[\s\S]*)$/;
+const BULLET_MARKER = /^[-+*]\s+(\S[\s\S]*)$/;
+const NUMBERED_MARKER = /^\d{1,3}[.)]\s+(\S[\s\S]*)$/;
+
+/**
+ * The role a stored body's block carries, or null for ordinary prose. A block is one of the
+ * body's blank-line-separated entries, so a dash or a bracket inside a sentence is left alone.
+ */
+export function blockMarker(paragraph: string): BlockMarker | null {
+  const block = paragraph.trim();
+  const heading = HEADING_MARKER.exec(block);
+  if (heading) return { role: 'heading', level: heading[1].length >= 3 ? 3 : 2, text: heading[2].trim() };
+  const quote = QUOTE_MARKER.exec(block);
+  if (quote) return { role: 'quote', text: quote[1].trim() };
+  const numbered = NUMBERED_MARKER.exec(block);
+  if (numbered) return { role: 'list-item', ordered: true, text: numbered[1].trim() };
+  const bullet = BULLET_MARKER.exec(block);
+  if (bullet) return { role: 'list-item', ordered: false, text: bullet[1].trim() };
+  // A bullet written before the roles travelled: the old cleaner marked an item with a dot.
+  if (block.startsWith('• ')) return { role: 'list-item', ordered: false, text: block.slice(2).trim() };
+  return null;
+}
+
+/** True for a block that stands on its own: a picture, a table, a heading, a list item or a quote. */
+export const isWholeBlock = (paragraph: string): boolean =>
+  isTableBlock(paragraph) || isImageBlock(paragraph) || blockMarker(paragraph) !== null;
 
 // A blurb written in Markdown reaches the page as prose: a link keeps its label, and the
 // emphasis and code marks come off.
@@ -251,11 +294,11 @@ export const joinContinuedParagraphs = (paragraphs: string[]): string[] => {
   const joined: string[] = [];
   for (const paragraph of paragraphs) {
     const previous = joined[joined.length - 1];
-    // A picture and a table are whole blocks of their own, so the sentence rule cannot reach
-    // across them: a table row ends in a pipe, and the prose after it is a new paragraph.
+    // A picture, a table, a heading, a list item and a quote are whole blocks of their own, so
+    // the sentence rule cannot reach across them: a heading does not end in a full stop, and an
+    // item that merely starts in lower case is not the rest of the block above it.
     const continues = previous && !endsSentence(previous) &&
-      !isTableBlock(previous) && !isImageBlock(previous) &&
-      !isTableBlock(paragraph) && !isImageBlock(paragraph) &&
+      !isWholeBlock(previous) && !isWholeBlock(paragraph) &&
       (endsOnContinuation.test(previous) ||
         (startsLowerCase.test(paragraph) && !endsOnBlockBreak.test(previous)));
     if (continues) {
@@ -390,8 +433,9 @@ const isAuthorBio = (paragraph: string): boolean => {
 
 /** Trims the furniture a page prints after its last sentence. */
 export const dropEndingFurniture = (paragraphs: string[]): string[] => {
-  // A list line's bullet is punctuation the page added, not part of the words being judged.
-  const wordsOf = (paragraph: string): string => linkLabelsOnly(paragraph).trim().replace(/^[•*·]\s*/, '');
+  // A block's role marker is punctuation the page added, not part of the words being judged, so
+  // a heading's name is still recognised by what it says.
+  const wordsOf = (paragraph: string): string => linkLabelsOnly(blockMarker(paragraph)?.text ?? paragraph).trim();
 
   const kept = paragraphs
     .map(paragraph => paragraph.replace(trailingBacklink, '').trim())
@@ -477,14 +521,17 @@ export const dropEndingFurniture = (paragraphs: string[]): string[] => {
 };
 
 export const dropRepeatedShortParagraphs = (paragraphs: string[]): string[] => {
+  // An item repeated in a list is the list's doing, not a gallery's furniture, so items are
+  // left out of the count in whatever form their marker takes.
+  const isListItem = (paragraph: string): boolean => blockMarker(paragraph)?.role === 'list-item';
   const counts = new Map<string, number>();
   for (const paragraph of paragraphs) {
-    if (paragraph.length > REPEATED_LINE_MAX_CHARS || paragraph.startsWith('•')) continue;
+    if (paragraph.length > REPEATED_LINE_MAX_CHARS || isListItem(paragraph)) continue;
     const key = paragraph.toLowerCase();
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   return paragraphs.filter(paragraph => {
-    if (paragraph.length > REPEATED_LINE_MAX_CHARS || paragraph.startsWith('•')) return true;
+    if (paragraph.length > REPEATED_LINE_MAX_CHARS || isListItem(paragraph)) return true;
     return (counts.get(paragraph.toLowerCase()) ?? 0) < 2;
   });
 };
@@ -617,13 +664,25 @@ export const htmlToReadableText = (html: string, baseUrl = ''): string => {
       .replace(/<img\b[^>]*>/gi, (tag: string) => imageMarkdownFromTag(tag))
       .replace(/<figure\b[^>]*>/gi, '\n\n')
       .replace(/<\/figure\s*>/gi, '\n\n')
+      // A heading, a list item and a quotation are roles, so they keep their role in the stored
+      // body as the marker the reader draws again. The piece's own h1 is the page's title and
+      // the reader already prints it, so only h2 and below become headings in the body. An
+      // ordered item keeps its number, so the reader can draw the list in its own order.
+      .replace(/<h([2-6])\b[^>]*>([\s\S]*?)<\/h\1\s*>/gi, (_match, level: string, content: string) =>
+        `\n\n${Number(level) >= 3 ? '###' : '##'} ${content.trim()}\n\n`)
+      .replace(/<blockquote\b[^>]*>([\s\S]*?)<\/blockquote\s*>/gi, (_match, content: string) =>
+        `\n\n> ${content.replace(/<\/?p\b[^>]*>/gi, ' ').replace(/<br\s*\/?>/gi, ' ').replace(/\s+/g, ' ').trim()}\n\n`)
+      .replace(/<ol\b[^>]*>([\s\S]*?)<\/ol\s*>/gi, (_match, content: string) => {
+        let position = 0;
+        return `\n\n${content.replace(/<li\b[^>]*>([\s\S]*?)<\/li\s*>/gi, (_item, text: string) =>
+          `${(position += 1)}. ${text.trim()}\n\n`)}`;
+      })
+      .replace(/<li\b[^>]*>([\s\S]*?)<\/li\s*>/gi, (_match, content: string) => `\n\n- ${content.trim()}\n\n`)
       // Keep the address behind a link, not only its words.
       .replace(/<a\b[^>]*?href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a\s*>/gi, (_match, href: string, label: string) =>
         markdownLinkFromAnchor(href, label, baseUrl))
       .replace(/<br\s*\/?>/gi, '\n')
       .replace(/<\/(p|div|h[1-6]|blockquote|section|article)>/gi, '\n\n')
-      .replace(/<li[^>]*>/gi, '\n• ')
-      .replace(/<\/li>/gi, '\n\n')
       .replace(/<[^>]+>/g, ' ');
 
   // The second pass matters most here: without it the body reaches the reader as one long
@@ -865,39 +924,49 @@ export function splitDenseParagraph(
   return balanced.length > 1 ? balanced : [paragraph];
 }
 
-// A saved piece cleaned before this change has only a link's words left in its stored text, so
-// the reader has to fetch the article again to recover its citations. Text cleaned since then
-// carries `linksCleaned`, and `linkRefreshAt` records a refresh that already happened, so a piece
-// that genuinely has no links is not fetched on every open.
-export function articleNeedsLinkRefresh(item: {
-  url?: string;
+// The cleaner that shapes a stored body has grown: it learned to keep a link's address, then the
+// pictures and tables a piece publishes, then the headings, list items and quotations. Each of
+// those is a version of it, and a body written by an older one is worth reading again once.
+// Teaching the cleaner to keep something new is a matter of bumping this number.
+export const ARTICLE_BODY_CLEANER_VERSION = 3;
+
+// A body without that version was written before it existed. Those saves carry a pair of flags
+// per cleaner instead, and a body holding every feature so far is as complete as the version
+// that followed them, so it is never read again.
+const legacyBodyIsCurrent = (item: {
   linksCleaned?: boolean;
   linkRefreshAt?: number;
-}): boolean {
-  return Boolean(item.url) && !item.linksCleaned && !item.linkRefreshAt;
-}
-
-// A body cleaned before pictures and tables were kept has neither: the chart the piece refers to
-// and the numbers under it are missing from its stored text. `mediaCleaned` marks a body that
-// carries them, and `mediaRefreshAt` records a refresh that already happened, so a piece with no
-// pictures of its own is not fetched on every open.
-export function articleNeedsMediaRefresh(item: {
-  url?: string;
   mediaCleaned?: boolean;
   mediaRefreshAt?: number;
-}): boolean {
-  return Boolean(item.url) && !item.mediaCleaned && !item.mediaRefreshAt;
-}
+  blocksCleaned?: boolean;
+  blocksRefreshAt?: number;
+}): boolean =>
+  Boolean(item.linksCleaned || item.linkRefreshAt)
+  && Boolean(item.mediaCleaned || item.mediaRefreshAt)
+  && Boolean(item.blocksCleaned || item.blocksRefreshAt);
 
-/** True when a stored body predates the cleaner that keeps links, pictures or tables. */
+const cleanerVersion = (value: unknown): number =>
+  typeof value === 'number' && Number.isFinite(value) ? value : 0;
+
+/** True when a stored body predates the cleaner, or the page it came from was never read again. */
 export function articleNeedsBodyRefresh(item: {
   url?: string;
+  // The version that wrote the stored body, and the version already asked for when the page gave
+  // nothing fuller — so a piece that genuinely holds no links, pictures or divisions of its own is
+  // not fetched on every open.
+  bodyCleanerVersion?: number;
+  bodyCleanerAskedVersion?: number;
   linksCleaned?: boolean;
   linkRefreshAt?: number;
   mediaCleaned?: boolean;
   mediaRefreshAt?: number;
+  blocksCleaned?: boolean;
+  blocksRefreshAt?: number;
 }): boolean {
-  return articleNeedsLinkRefresh(item) || articleNeedsMediaRefresh(item);
+  if (!item.url) return false;
+  if (cleanerVersion(item.bodyCleanerAskedVersion) >= ARTICLE_BODY_CLEANER_VERSION) return false;
+  if (cleanerVersion(item.bodyCleanerVersion) >= ARTICLE_BODY_CLEANER_VERSION) return false;
+  return !legacyBodyIsCurrent(item);
 }
 
 // A feed can carry only the opening of a piece: a short body, a sentence that runs out with an

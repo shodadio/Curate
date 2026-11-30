@@ -291,7 +291,7 @@ Fetches each source’s publication description from RSS/Atom metadata, falling 
 ---
 
 ### `POST /api/article-text`
-Re-extracts one article's body on demand. A piece saved before the reader kept inline links has only the link's words in its stored text, so opening it fetches the piece once and rewrites that copy; text cleaned since then carries a `linksCleaned` flag and is never fetched again. The extractor and its 24-hour cache are the ones curation already uses, so a story fetched for the digest costs nothing here.
+Re-extracts one article's body on demand. A piece saved before the reader kept inline links has only the link's words in its stored text, so opening it fetches the piece once and rewrites that copy; text cleaned since then carries the cleaner's version and is never fetched again. The extractor and its 24-hour cache are the ones curation already uses, so a story fetched for the digest costs nothing here.
 
 **Request Body:** `{ "url": "https://example.com/story" }`
 

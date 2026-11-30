@@ -18,9 +18,9 @@ const at = (iso: string) => Date.parse(iso);
 
 test('an edition keeps only the fields an archive card needs', () => {
   // A digest entry carries bodies, link state and reading markers; the archive keeps none of it.
-  const kept = editionItem({ ...item('a'), fullText: 'x'.repeat(5000), linksCleaned: true, linkRefreshAt: 1 } as unknown as EditionItem);
+  const kept = editionItem({ ...item('a'), fullText: 'x'.repeat(5000), bodyCleanerVersion: 3, bodyCleanerAskedVersion: 3 } as unknown as EditionItem);
   assert.equal('fullText' in kept, false);
-  assert.equal('linksCleaned' in kept, false);
+  assert.equal('bodyCleanerVersion' in kept, false);
   assert.equal(kept.title, 'Story a');
 });
 

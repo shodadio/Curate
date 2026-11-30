@@ -115,7 +115,7 @@ import {
 import { ARTICLE_BODY_BATCH, readArticleBodies } from './lib/articleBodies';
 import { registerListeningCommands, setListeningPiece, type ListeningCommands } from './lib/mediaSession';
 import { ReadAloudSettings } from './components/ReadAloudSettings';
-import { articleLooksIncomplete, articleNeedsBodyRefresh, articleNeedsLinkRefresh, decodeEntities, dropBylineFurniture, dropEndingFurniture, dropRepeatedShortParagraphs, isImageBlock, isMediaCreditParagraph, isPlayerChrome, isStrayCommentLink, isTableBlock, joinContinuedParagraphs, linkLabelsOnly, distinctLeadOpening, repairSplitDigits, stripMarkdownBlocks, stripMarkdownEmphasis, stripMarkdownSyntax, splitDenseParagraph, trimSummaryFurniture } from '../lib/markup';
+import { ARTICLE_BODY_CLEANER_VERSION, articleLooksIncomplete, articleNeedsBodyRefresh, blockMarker, decodeEntities, dropBylineFurniture, dropEndingFurniture, dropRepeatedShortParagraphs, isImageBlock, isMediaCreditParagraph, isPlayerChrome, isStrayCommentLink, isTableBlock, isWholeBlock, joinContinuedParagraphs, linkLabelsOnly, distinctLeadOpening, repairSplitDigits, stripMarkdownBlocks, stripMarkdownEmphasis, stripMarkdownSyntax, splitDenseParagraph, trimSummaryFurniture } from '../lib/markup';
 
 // One-click provider addresses: the popular OpenAI-compatible services, so a working setup
 // starts with a name and a key rather than a copied URL and a guessed model ID.
@@ -222,15 +222,12 @@ interface DigestItem {
   quote?: string;
   // The publication's own blurb, carried on the articles a feed returns
   sourceDescription?: string;
-  // Text from the cleaner that keeps a link's address carries the flag. A save written before
-  // that change has no markers left in it, so the reader fetches the piece again and rewrites the
-  // stored copy; `linkRefreshAt` keeps a piece with no links of its own from being fetched twice.
-  linksCleaned?: boolean;
-  linkRefreshAt?: number;
-  // The cleaner keeps the pictures and tables a piece publishes too; a save written before it
-  // lacks the flag, and the reader fetches the page once to gain them.
-  mediaCleaned?: boolean;
-  mediaRefreshAt?: number;
+  // The version of the cleaner that wrote the stored body. A body from an older cleaner is missing
+  // something the reader now draws — a link's address, a picture, a heading — so opening the piece
+  // fetches the page once and rewrites the copy; `bodyCleanerAskedVersion` keeps a page that gave
+  // nothing fuller for from being fetched on every open.
+  bodyCleanerVersion?: number;
+  bodyCleanerAskedVersion?: number;
   // The feed itself ended by offering the rest of the piece ("Read more", "Read full article").
   // The cleaner drops that line, so the excerpt alone can look whole; the flag keeps the fact
   // that the publisher said there is more, and the reader fetches the rest once when it opens.
@@ -336,8 +333,10 @@ function webUrlHref(url?: string | null): string | undefined {
 // so the first real paragraph is used; a long one is cut at a sentence, and a body with no prose
 // yields nothing at all rather than an empty line.
 function openingParagraph(text: string): string {
+  // The lead is prose: a picture, a table, a heading, a list item or a quotation is a block of its
+  // own, so the first real paragraph is the piece's opening.
   const first = buildArticleParagraphs(text)
-    .find(paragraph => paragraph.length > 80 && !isImageBlock(paragraph) && !isTableBlock(paragraph));
+    .find(paragraph => paragraph.length > 80 && !isWholeBlock(paragraph));
   if (!first) return '';
   if (first.length <= 520) return first;
   const cut = first.slice(0, 520);
@@ -420,7 +419,9 @@ function buildArticleParagraphs(text: string): string[] {
   // A section handed over as one <p> is shown as a few shorter paragraphs; read-aloud speaks
   // from this same list, so a spoken paragraph is still a paragraph on screen.
   return joinContinuedParagraphs(dropEndingFurniture(dropBylineFurniture(dropRepeatedShortParagraphs(paragraphs))))
-    .flatMap(paragraph => (isTableBlock(paragraph) ? [paragraph] : splitDenseParagraph(paragraph)));
+    // A picture, a table, a heading, a list item or a quotation is a whole block: cutting it at a
+    // sentence end would leave the rest of it without its role, so only ordinary prose is divided.
+    .flatMap(paragraph => (isWholeBlock(paragraph) ? [paragraph] : splitDenseParagraph(paragraph)));
 }
 
 // A feed that strips an anchor down to its text leaves a bare URL in the body, which the
@@ -4140,9 +4141,8 @@ export default function App() {
         noteUnavailable();
         return;
       }
-      const refreshedAt = Date.now();
       const upgrade = (entry: DigestItem): DigestItem => entry.id === item.id
-        ? { ...entry, fullText: text, linksCleaned: true, linkRefreshAt: refreshedAt, mediaCleaned: true, mediaRefreshAt: refreshedAt, teaser: false, articleUnavailable: false, video: entry.video || video || undefined }
+        ? { ...entry, fullText: text, bodyCleanerVersion: ARTICLE_BODY_CLEANER_VERSION, teaser: false, articleUnavailable: false, video: entry.video || video || undefined }
         : entry;
       setSelectedArticle(prev => (prev && prev.id === item.id ? upgrade(prev) : prev));
       setSavedArticles(prev => prev.map(upgrade));
@@ -4161,12 +4161,12 @@ export default function App() {
   // written stay written, so pressing the button again picks up the rest.
   const linkRefreshAbortRef = React.useRef<AbortController | null>(null);
 
-  // The whole queue can be upgraded at once, so a piece is not left without its citations just
+  // The whole queue can be upgraded at once, so a piece is not left on an older cleaner just
   // because it was never reopened. The server reads a batch at a time through the same cache the
   // digest uses, and only a body long enough to be the article replaces the stored copy.
   const refreshSavedQueueLinks = async () => {
     if (linkRefreshProgress) return;
-    const queue = savedArticles.filter(articleNeedsLinkRefresh);
+    const queue = savedArticles.filter(articleNeedsBodyRefresh);
     if (queue.length === 0) {
       showToast('Every saved piece already carries its links');
       return;
@@ -4193,15 +4193,14 @@ export default function App() {
         const { accepted, attempted } = answer;
         upgraded += accepted.size;
         if (attempted.size > 0) {
-          const refreshedAt = Date.now();
           const applyBatch = (entry: DigestItem): DigestItem => {
             if (!attempted.has(entry.id)) return entry;
             const text = accepted.get(entry.id);
             // A piece the server could not read (a dead page, a paywall) keeps its stored body;
-            // the stamp records that this pass asked, so the count does not sit at one forever.
+            // the version records that this pass asked, so the count does not sit at one forever.
             return text
-              ? { ...entry, fullText: text, linksCleaned: true, linkRefreshAt: refreshedAt, mediaCleaned: true, mediaRefreshAt: refreshedAt, teaser: false }
-              : { ...entry, linkRefreshAt: refreshedAt, mediaRefreshAt: refreshedAt };
+              ? { ...entry, fullText: text, bodyCleanerVersion: ARTICLE_BODY_CLEANER_VERSION, teaser: false }
+              : { ...entry, bodyCleanerAskedVersion: ARTICLE_BODY_CLEANER_VERSION };
           };
           setSelectedArticle(prev => (prev ? applyBatch(prev) : prev));
           setSavedArticles(prev => prev.map(applyBatch));
@@ -4671,8 +4670,8 @@ export default function App() {
     return [...counts.entries()].filter(([, count]) => count > 1).map(([label]) => label);
   })());
 
-  // Pieces saved before the cleaner kept links, which the Saved header can upgrade in one pass.
-  const staleSavedCount = savedArticles.filter(articleNeedsLinkRefresh).length;
+  // Pieces whose stored body came from an older cleaner, which the Saved header upgrades in one pass.
+  const staleSavedCount = savedArticles.filter(articleNeedsBodyRefresh).length;
   const linkRefreshPercent = linkRefreshProgress && linkRefreshProgress.total > 0
     ? Math.round((linkRefreshProgress.done / linkRefreshProgress.total) * 100)
     : 0;
@@ -5369,20 +5368,59 @@ export default function App() {
                     </div>
                   );
                 }
+                // Read-aloud makes every block a place to start from, so the body's blocks share
+                // one target: the id the voice scrolls to, the tap, and the highlight on the block
+                // being spoken.
+                const speechTarget = (index: number, label: string) => ({
+                  id: `reader-paragraph-${index}`,
+                  onClick: readAloudActive ? () => jumpSpeechToParagraph(index) : undefined,
+                  title: readAloudActive ? label : undefined,
+                  className: index === speechProgress.paragraph && readAloudActive
+                    ? 'reader-speaking reader-ink'
+                    : readAloudActive ? 'cursor-pointer' : '',
+                });
+                const marker = blockMarker(paragraph);
+                if (marker?.role === 'heading') {
+                  // The piece's title is the page's h1, so a heading from the body steps in at h2
+                  // and a sub-subhead at h3.
+                  const Heading = marker.level === 3 ? 'h3' : 'h2';
+                  return (
+                    <Heading key={idx} {...speechTarget(idx, 'Listen from this heading')}>
+                      {renderParagraphText(marker.text, handleExternalClick)}
+                    </Heading>
+                  );
+                }
+                if (marker?.role === 'quote') {
+                  return (
+                    <blockquote key={idx} {...speechTarget(idx, 'Listen from this passage')}>
+                      {renderParagraphText(marker.text, handleExternalClick)}
+                    </blockquote>
+                  );
+                }
+                if (marker?.role === 'list-item') {
+                  // Consecutive items are one list, so its first item draws it and the rest join
+                  // it. A numbered run keeps its order and is drawn in an <ol>.
+                  const previous = idx > 0 ? blockMarker(articleParagraphs[idx - 1]) : null;
+                  if (previous?.role === 'list-item' && previous.ordered === marker.ordered) return null;
+                  const items: Array<{ index: number; text: string }> = [];
+                  for (let cursor = idx; cursor < articleParagraphs.length; cursor += 1) {
+                    const item = blockMarker(articleParagraphs[cursor]);
+                    if (item?.role !== 'list-item' || item.ordered !== marker.ordered) break;
+                    items.push({ index: cursor, text: item.text });
+                  }
+                  const listItems = items.map(item => (
+                    <li key={item.index} {...speechTarget(item.index, 'Listen from this item')}>
+                      {renderParagraphText(item.text, handleExternalClick)}
+                    </li>
+                  ));
+                  return marker.ordered
+                    ? <ol key={idx}>{listItems}</ol>
+                    : <ul key={idx}>{listItems}</ul>;
+                }
                 return (
-                  <p
-                    key={idx}
-                    id={`reader-paragraph-${idx}`}
-                    onClick={readAloudActive ? () => jumpSpeechToParagraph(idx) : undefined}
-                    title={readAloudActive ? 'Listen from this paragraph' : undefined}
-                    className={`text-pretty ${
-                      isSpeakingHere
-                        ? 'reader-speaking reader-ink'
-                        : readAloudActive
-                          ? 'cursor-pointer'
-                          : ''
-                    }`}
-                  >{renderParagraphText(paragraph, handleExternalClick)}</p>
+                  <p key={idx} {...speechTarget(idx, 'Listen from this paragraph')}>
+                    {renderParagraphText(paragraph, handleExternalClick)}
+                  </p>
                 );
               }) : (
                 <p className="reader-dim text-base">This feed supplied no readable body text. Use “Read original” below to open the article.</p>

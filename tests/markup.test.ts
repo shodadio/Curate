@@ -1,24 +1,32 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { articleLooksIncomplete, articleNeedsBodyRefresh, articleNeedsLinkRefresh, articleNeedsMediaRefresh, cleanHtml, decodeEntities, distinctLeadOpening, htmlToReadableText, isImageBlock, isTableBlock, repairSplitDigits, splitDenseParagraph, splitSentences, stripMarkdownBlocks, stripMarkdownEmphasis, stripMarkdownSyntax, trimSummaryFurniture } from '../lib/markup.ts';
+import { ARTICLE_BODY_CLEANER_VERSION, articleLooksIncomplete, articleNeedsBodyRefresh, blockMarker, cleanHtml, decodeEntities, distinctLeadOpening, htmlToReadableText, isImageBlock, isTableBlock, repairSplitDigits, splitDenseParagraph, splitSentences, stripMarkdownBlocks, stripMarkdownEmphasis, stripMarkdownSyntax, trimSummaryFurniture } from '../lib/markup.ts';
 
-test('only a piece saved before links were kept is refreshed', () => {
-  assert.equal(articleNeedsLinkRefresh({ url: 'https://example.com/story' }), true);
-  assert.equal(articleNeedsLinkRefresh({ url: 'https://example.com/story', linksCleaned: true }), false);
-  assert.equal(articleNeedsLinkRefresh({ url: 'https://example.com/story', linkRefreshAt: 1 }), false);
-  assert.equal(articleNeedsLinkRefresh({ url: '' }), false);
-  assert.equal(articleNeedsLinkRefresh({}), false);
+test('a body from an older cleaner is read again once', () => {
+  const story = { url: 'https://example.com/story' };
+  assert.equal(articleNeedsBodyRefresh(story), true);
+  assert.equal(articleNeedsBodyRefresh({ ...story, bodyCleanerVersion: ARTICLE_BODY_CLEANER_VERSION }), false);
+  assert.equal(articleNeedsBodyRefresh({ ...story, bodyCleanerVersion: ARTICLE_BODY_CLEANER_VERSION - 1 }), true);
+  // A page that gave nothing fuller is not asked again for this version.
+  assert.equal(articleNeedsBodyRefresh({ ...story, bodyCleanerAskedVersion: ARTICLE_BODY_CLEANER_VERSION }), false);
+  assert.equal(articleNeedsBodyRefresh({ ...story, bodyCleanerAskedVersion: ARTICLE_BODY_CLEANER_VERSION - 1 }), true);
+  assert.equal(articleNeedsBodyRefresh({ url: '' }), false);
+  assert.equal(articleNeedsBodyRefresh({}), false);
 });
 
 const hasTag = (text: string) => /<[a-z/!][^>]*>/i.test(text);
 
-test('a body saved before pictures and tables were kept is refreshed once', () => {
-  assert.equal(articleNeedsMediaRefresh({ url: 'https://example.com/story' }), true);
-  assert.equal(articleNeedsMediaRefresh({ url: 'https://example.com/story', mediaCleaned: true }), false);
-  assert.equal(articleNeedsMediaRefresh({ url: 'https://example.com/story', mediaRefreshAt: 1 }), false);
-  assert.equal(articleNeedsBodyRefresh({ url: 'https://example.com/story', linksCleaned: true }), true);
-  assert.equal(articleNeedsBodyRefresh({ url: 'https://example.com/story', linksCleaned: true, mediaCleaned: true }), false);
+test('a save written before the version counts as current only when every feature is there', () => {
+  const story = { url: 'https://example.com/story' };
+  assert.equal(articleNeedsBodyRefresh({ ...story, linksCleaned: true }), true);
+  assert.equal(articleNeedsBodyRefresh({ ...story, linksCleaned: true, mediaCleaned: true }), true);
+  assert.equal(
+    articleNeedsBodyRefresh({ ...story, linksCleaned: true, mediaCleaned: true, blocksCleaned: true }),
+    false,
+  );
+  // A refresh already attempted for a page that gave nothing counts as having that feature.
+  assert.equal(articleNeedsBodyRefresh({ ...story, linksCleaned: true, mediaRefreshAt: 1, blocksCleaned: true }), false);
 });
 
 // ---------------------------------------------------------------------------
@@ -231,7 +239,8 @@ test('htmlToReadableText survives text escaped twice over', () => {
 
 test('htmlToReadableText converts line breaks and list items', () => {
   const body = htmlToReadableText('<p>Line one<br>Line two</p><ul><li>First item</li><li>Second item</li></ul>');
-  assert.equal(body, 'Line one Line two\n\n• First item\n\n• Second item');
+  // Each item keeps its role as a marker the reader draws as a list item.
+  assert.equal(body, 'Line one Line two\n\n- First item\n\n- Second item');
 });
 
 test('htmlToReadableText drops promo boilerplate and masthead footers', () => {
@@ -486,6 +495,38 @@ test('a chart the piece carries reaches the reader as a picture', () => {
   ].join(''));
   assert.equal(body, 'Real article text.\n\n![Revenue chart](https://cdn.example.com/chart.png?w=1280&ssl=1)\n\nReal article text continues.');
   assert.equal(isImageBlock(body.split('\n\n')[1]), true);
+});
+
+test('a heading, a list and a quotation keep their roles in a stored body', () => {
+  const body = htmlToReadableText([
+    '<h2>The setup</h2>',
+    '<p>Real article text.</p>',
+    '<h3>What followed</h3>',
+    '<ul><li>First item</li><li>Second item</li></ul>',
+    '<ol><li>Step one</li><li>Step two</li></ol>',
+    '<blockquote><p>Pull this quotation.</p></blockquote>',
+  ].join(''));
+  assert.equal(body, [
+    '## The setup',
+    'Real article text.',
+    '### What followed',
+    '- First item',
+    '- Second item',
+    '1. Step one',
+    '2. Step two',
+    '> Pull this quotation.',
+  ].join('\n\n'));
+});
+
+test('a stored body\'s roles are read back and the marker comes off the words', () => {
+  assert.deepEqual(blockMarker('## The setup'), { role: 'heading', level: 2, text: 'The setup' });
+  assert.deepEqual(blockMarker('### What followed'), { role: 'heading', level: 3, text: 'What followed' });
+  assert.equal(blockMarker('- First item')?.text, 'First item');
+  assert.deepEqual(blockMarker('2. Step two'), { role: 'list-item', ordered: true, text: 'Step two' });
+  assert.equal(blockMarker('> Pull this quotation.')?.text, 'Pull this quotation.');
+  // A bullet from a save written before the roles travelled is still an item.
+  assert.equal(blockMarker('• An older item')?.role, 'list-item');
+  assert.equal(blockMarker('A sentence with a - dash in it.'), null);
 });
 
 test('a tracker or a spacer is not taken for a picture', () => {
