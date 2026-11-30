@@ -3271,7 +3271,7 @@ export default function App() {
       applySourceMetadata(outcome.articles);
       setFeedStreamArticles(outcome.articles);
       setFeedStreamRenderKey(prev => prev + 1);
-      showToast(refreshAllToast(outcome.rows, outcome.articles.length));
+      showToast(refreshAllToast(outcome.rows, outcome.articles.length, outcome.skippedFeeds, outcome.feedLimit));
       // A refresh reads the networks again, so it can bring a story the edition never saw. If it
       // did, Today is behind the library and is built again from what was just read, rather than
       // waiting for the next visit to notice.

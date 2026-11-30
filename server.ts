@@ -2043,8 +2043,12 @@ CURATION RULES:
         targetFeeds = allSources.filter((s: any) => s.status !== 'failing').slice(0, 24);
       }
 
-      // The caller decides how long this list is; the server decides how much it will fetch.
+      // The caller decides how long this list is; the server decides how much it will fetch. The
+      // feeds over the ceiling are reported back, so a refresh can say what it did not read
+      // instead of quietly returning a shorter stream.
+      const offeredFeeds = targetFeeds.length;
       targetFeeds = targetFeeds.slice(0, MAX_STREAM_FEEDS);
+      const skippedFeeds = Math.max(0, offeredFeeds - targetFeeds.length);
 
       const results = await Promise.allSettled(
         targetFeeds.map(f => fetchFeedWithStatus(f.feedUrl, f.title, f.folder, f.categories, { force: forceNetwork }))
@@ -2106,6 +2110,9 @@ CURATION RULES:
         total: articles.length,
         articles,
         sources: feedResults,
+        skippedFeeds,
+        // The ceiling the count was measured against, so the reader is told the real one.
+        feedLimit: MAX_STREAM_FEEDS,
       });
     } catch (err: any) {
       res.status(500).json({ error: err.message || 'Failed to retrieve feed stream' });

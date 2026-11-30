@@ -89,6 +89,29 @@ test('a refused refresh names the server error rather than succeeding empty', ()
   assert.equal(ok.kind, 'ok');
 });
 
+test('a refresh hears how many feeds the ceiling left out, and what the ceiling was', () => {
+  const ok = readRefreshAllOutcome(200, { articles: [], sources: [], skippedFeeds: 12, feedLimit: 60 });
+  assert.equal(ok.kind, 'ok');
+  if (ok.kind !== 'ok') return;
+  assert.equal(ok.skippedFeeds, 12);
+  assert.equal(ok.feedLimit, 60);
+
+  const none = readRefreshAllOutcome(200, {});
+  assert.equal(none.kind === 'ok' && none.skippedFeeds, 0);
+  const junk = readRefreshAllOutcome(200, { skippedFeeds: 'lots', feedLimit: 0 });
+  assert.equal(junk.kind === 'ok' && junk.skippedFeeds, 0);
+  assert.equal(junk.kind === 'ok' && junk.feedLimit, 60);
+});
+
+test('the refresh notice says what it did not read, so the ceiling is not a silent loss', () => {
+  assert.equal(refreshAllToast([{ ok: true }], 3, 12, 60), 'Refreshed all 1 feeds · 12 more feeds not refreshed (60 at a time)');
+  assert.equal(refreshAllToast([], 3, 1, 60), 'Refreshed 3 entries · 1 more feed not refreshed (60 at a time)');
+  // The limit travels from the server rather than being assumed by the screen.
+  assert.equal(refreshAllToast([], 3, 2, 40), 'Refreshed 3 entries · 2 more feeds not refreshed (40 at a time)');
+  // Nothing skipped reads exactly as before.
+  assert.equal(refreshAllToast([{ ok: true }], 3, 0), 'Refreshed all 1 feeds');
+});
+
 test('an answering feed is cleared of failures and pause state, and a silent run says nothing', () => {
   const update = refreshAllSourceUpdate(
     { id: 'src_1', ok: true },

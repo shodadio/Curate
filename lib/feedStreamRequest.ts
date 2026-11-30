@@ -102,7 +102,7 @@ export function findRefreshRow(
 
 export type RefreshAllOutcome<T> =
   | { kind: 'error'; message: string }
-  | { kind: 'ok'; articles: T[]; rows: RefreshRowResult[] };
+  | { kind: 'ok'; articles: T[]; rows: RefreshRowResult[]; skippedFeeds: number; feedLimit: number };
 
 export const REFRESH_ALL_TRANSPORT_TOAST = 'Could not refresh your feeds';
 
@@ -110,10 +110,16 @@ export function readRefreshAllOutcome<T>(status: number, data: any): RefreshAllO
   if (status < 200 || status >= 300) {
     return { kind: 'error', message: String(data?.error || REFRESH_ALL_TRANSPORT_TOAST) };
   }
+  // A refresh reads a bounded number of feeds. The server says how many it left out, so the
+  // reader hears about the rest instead of quietly getting a shorter refresh.
+  const skipped = Number(data?.skippedFeeds);
+  const limit = Number(data?.feedLimit);
   return {
     kind: 'ok',
     articles: Array.isArray(data?.articles) ? data.articles : [],
     rows: Array.isArray(data?.sources) ? data.sources : [],
+    skippedFeeds: Number.isFinite(skipped) && skipped > 0 ? Math.floor(skipped) : 0,
+    feedLimit: Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : REFRESH_ALL_FEED_LIMIT,
   };
 }
 
@@ -158,12 +164,23 @@ export function refreshAllSourceUpdate(
 
 // The wrap-up names what happened: every feed, most feeds, or only the entries themselves,
 // because "refreshed" means nothing when nothing was ever counted.
-export function refreshAllToast(rows: RefreshRowResult[], articleCount: number): string {
-  if (rows.length > 0) {
-    const answered = rows.filter(row => row.ok).length;
-    return answered === rows.length
+// The server's ceiling, used only when its reply does not carry one.
+export const REFRESH_ALL_FEED_LIMIT = 60;
+
+export function refreshAllToast(
+  rows: RefreshRowResult[],
+  articleCount: number,
+  skippedFeeds = 0,
+  feedLimit = REFRESH_ALL_FEED_LIMIT,
+): string {
+  const answered = rows.filter(row => row.ok).length;
+  const base = rows.length > 0
+    ? answered === rows.length
       ? `Refreshed all ${rows.length} feeds`
-      : `Refreshed ${answered} of ${rows.length} feeds — the rest did not answer`;
-  }
-  return `Refreshed ${articleCount} ${articleCount === 1 ? 'entry' : 'entries'}`;
+      : `Refreshed ${answered} of ${rows.length} feeds — the rest did not answer`
+    : `Refreshed ${articleCount} ${articleCount === 1 ? 'entry' : 'entries'}`;
+  if (!Number.isFinite(skippedFeeds) || skippedFeeds <= 0) return base;
+  const count = Math.floor(skippedFeeds);
+  const limit = Number.isFinite(feedLimit) && feedLimit > 0 ? Math.floor(feedLimit) : REFRESH_ALL_FEED_LIMIT;
+  return `${base} · ${count} more ${count === 1 ? 'feed' : 'feeds'} not refreshed (${limit} at a time)`;
 }
