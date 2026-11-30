@@ -92,6 +92,19 @@ A finished report is just these blocks, in this order, with nothing added around
 - run `/ask-matt` — when neither of these is the next step, the router names the flow that fits.
 ```
 
+A quiet turn — nothing changed, so no ranked chips, but the standing line stays:
+
+```
+**Checks**
+- Pass — read the retry settings; the cap is three tries, not five.
+
+**Open**
+- Nothing changed; the answer is the whole outcome.
+
+**Next**
+- run `/ask-matt` — when the next step isn't here, the router names the flow that fits.
+```
+
 
 ## New feature work: route before coding
 
