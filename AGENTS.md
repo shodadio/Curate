@@ -91,9 +91,12 @@ router itself, so the reader types `/ask-matt`, or the agent reads that SKILL.md
 directly. Follow the flow it recommends before starting implementation. This replaces
 recalling individual skills from memory; a trivial fix or a question needs no routing.
 
-The router names skills; it does not install them. Only `ask-matt` is checked in here,
-so a route may point at a skill this repository does not have. Say which step is missing
-rather than paraphrasing a skill that is not present. If the router cannot be read at
+The router names skills; it does not install them. The main flow is checked in under
+`.claude/skills/` — `grill-with-docs`, `to-spec`, `to-tickets`, `implement`, plus the
+`grilling` primitive, `tdd`, `code-review` and `setup-matt-pocock-skills`. Routes beyond
+those (prototyping, triage, wayfinding, PRs, retros) may point at a skill this repository
+does not have. Say which step is missing rather than paraphrasing a skill that is not
+present. If the router cannot be read at
 all, do not skip it silently: continue on the repository's own conventions and name the
 gap in **Open** ("work not routed") in the reply that reports the work. Unrouted work is
 never presented as routed.
