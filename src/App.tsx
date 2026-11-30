@@ -33,7 +33,8 @@ import { readBackupFile, restorePlan } from '../lib/backup';
 import { migrateStoredMarkdown } from '../lib/markdownMigration';
 import { migrateStoryIds } from '../lib/storyIdMigration';
 import { editionDayLabel, editionMinutes as editionMinutesFor, readEditions, recordEdition, type Edition } from '../lib/editions';
-import { hasNewerThan, msUntilNextLocalMidnight, publishDateLabel, todaysEntries } from '../lib/feedFreshness';
+import { hasNewerThan, msUntilNextLocalMidnight, publishDateLabel } from '../lib/feedFreshness';
+import { buildStreamView } from '../lib/feedStreamView';
 import { isDegenerateDescription } from '../lib/sourceMetadata';
 import { formatBytes, measureStorage, pruneArticleBodies, pruneReadingStats, type StorageReport } from '../lib/storageHealth';
 import { activeSources, applyFeedFailures, matchFailedSource, resumeFeed } from '../lib/sourceRetirement';
@@ -1649,9 +1650,16 @@ export default function App() {
   // entry back, so the page never opens narrowed by a mode nobody remembers choosing.
   useEffect(() => { setFeedTodayOnly(false); }, [activeTab, selectedFeedSource]);
 
-  // The stream the page builds: every entry, or only those dated since local midnight. The whole
-  // newest-first list is already in the page, so narrowing it costs no request.
-  const visibleFeedStreamArticles = feedTodayOnly ? todaysEntries(feedStreamArticles) : feedStreamArticles;
+  // The stream the page builds: every entry, or only those dated since local midnight, and then
+  // only the page the reader has asked for. The whole newest-first list is already here, so
+  // narrowing it costs no request.
+  const feedStreamView = buildStreamView(feedStreamArticles, {
+    todayOnly: feedTodayOnly,
+    visibleCount: feedVisibleCount,
+    pageSize: LIST_PAGE_SIZE,
+    loading: loadingFeedStream,
+    hasSources: sources.length > 0,
+  });
 
   useEffect(() => {
     // Saved articles carry their full bodies, so this is the write most likely to hit the
@@ -7999,11 +8007,7 @@ Search for writers, publications, or topics. Curator checks whether each result 
                   {selectedFeedSource && selectedFeedSource !== 'all' ? selectedFeedSource : 'All feeds'}
                 </h2>
                 <p className="mt-1 text-[11px] uppercase tracking-[0.14em] text-[#6f675c]">
-                  {loadingFeedStream
-                    ? 'Loading stream…'
-                    : feedTodayOnly
-                      ? 'Only what was published today · newest first'
-                      : `${feedStreamArticles.length} ${feedStreamArticles.length === 1 ? 'entry' : 'entries'} · every story, including ones older than today's edition`}
+                  {feedStreamView.summary}
                 </p>
               </div>
 
@@ -8095,20 +8099,20 @@ Search for writers, publications, or topics. Curator checks whether each result 
                 <LoaderCircle className="w-6 h-6 animate-spin mx-auto text-[#6f675c]" />
                 <span className="sr-only">Loading feed stream</span>
               </div>
-            ) : feedStreamArticles.length === 0 ? (
+            ) : feedStreamView.empty === 'no-subscriptions' || feedStreamView.empty === 'no-entries' ? (
               <div className="py-20 text-center text-[#6f675c] space-y-2">
                 <p className="text-sm">
-                  {sources.length === 0 ? 'No subscriptions yet. Add or import sources to see stories here.' : 'No entries found for this feed.'}
+                  {feedStreamView.empty === 'no-subscriptions' ? 'No subscriptions yet. Add or import sources to see stories here.' : 'No entries found for this feed.'}
                 </p>
                 <button
                   type="button"
-                  onClick={() => sources.length === 0 ? setActiveTab('sources') : handleOpenFeedStream('all')}
+                  onClick={() => feedStreamView.empty === 'no-subscriptions' ? setActiveTab('sources') : handleOpenFeedStream('all')}
                   className="text-xs text-[#1c1a17] underline"
                 >
-                  {sources.length === 0 ? 'Manage sources' : 'Return to all feeds stream'}
+                  {feedStreamView.empty === 'no-subscriptions' ? 'Manage sources' : 'Return to all feeds stream'}
                 </button>
               </div>
-            ) : feedTodayOnly && visibleFeedStreamArticles.length === 0 ? (
+            ) : feedStreamView.empty === 'none-today' ? (
               <div className="py-20 text-center text-[#6f675c] space-y-2">
                 <p className="text-sm">No entries dated today.</p>
                 <button
@@ -8121,24 +8125,22 @@ Search for writers, publications, or topics. Curator checks whether each result 
               </div>
             ) : (
               <div key={`stream-${feedStreamRenderKey}`} className="-mt-4 space-y-8 paper-stream">
-                {visibleFeedStreamArticles.slice(0, feedVisibleCount).map((item) => renderStoryEntry(item, false))}
-                {visibleFeedStreamArticles.length > feedVisibleCount && (
+                {feedStreamView.shown.map((item) => renderStoryEntry(item, false))}
+                {feedStreamView.nextPageSize !== null && (
                   <button
                     type="button"
                     onClick={() => setFeedVisibleCount(count => count + LIST_PAGE_SIZE)}
                     className="w-full min-h-11 rounded-xl border border-[#ddd2bc] px-3 text-xs font-medium text-[#3f3a33] transition hover:border-[#1c1a17] hover:text-[#1c1a17]"
                   >
-                    Show {Math.min(LIST_PAGE_SIZE, visibleFeedStreamArticles.length - feedVisibleCount)} more entries
-                    <span className="text-[#6f675c]"> · {visibleFeedStreamArticles.length - feedVisibleCount} left</span>
+                    Show {feedStreamView.nextPageSize} more entries
+                    <span className="text-[#6f675c]"> · {feedStreamView.remaining} left</span>
                   </button>
                 )}
-                {visibleFeedStreamArticles.length > 0 && visibleFeedStreamArticles.length <= feedVisibleCount && (
+                {feedStreamView.footer && (
                   <footer className="pt-2">
                     <div aria-hidden="true" className="h-px w-full bg-[#1c1a17]/15" />
                     <p className="pt-3 text-center text-[10px] font-semibold uppercase tracking-[0.24em] text-[#6f675c]">
-                      {feedTodayOnly
-                        ? "End of today's stream"
-                        : `End of the stream · ${visibleFeedStreamArticles.length} ${visibleFeedStreamArticles.length === 1 ? 'entry' : 'entries'}`}
+                      {feedStreamView.footer}
                     </p>
                   </footer>
                 )}

@@ -1,0 +1,82 @@
+import { todaysEntries } from './feedFreshness';
+
+// One page of the stream. The list keeps the order it arrived in: the server has already put
+// the newest story first, and re-sorting here would only disagree with the digest's own order.
+export const STREAM_PAGE_SIZE = 40;
+
+// Which empty page the reader is looking at, if any. A feed with nothing new today is a
+// different page from a feed that has never answered, and only one of them offers "show
+// every entry".
+export type StreamEmptyState = 'no-subscriptions' | 'no-entries' | 'none-today' | null;
+
+export interface StreamViewOptions {
+  // Narrowing to what was published since local midnight. A way of looking, not a setting.
+  todayOnly: boolean;
+  // How many entries the reader has asked to see, grown by the "show more" button.
+  visibleCount: number;
+  pageSize?: number;
+  loading?: boolean;
+  hasSources: boolean;
+  // Pinned in tests; the page lets it default to the clock.
+  nowMs?: number;
+}
+
+export interface StreamView<T> {
+  // Every entry the current filter keeps, and the ones inside the reader's page.
+  entries: T[];
+  shown: T[];
+  remaining: number;
+  // How many the next "show more" adds, or null once the end is in sight.
+  nextPageSize: number | null;
+  // The line under the heading.
+  summary: string;
+  // The sign-off under the last entry, or null while entries remain below the fold.
+  footer: string | null;
+  empty: StreamEmptyState;
+}
+
+const entriesLabel = (count: number): string => `${count} ${count === 1 ? 'entry' : 'entries'}`;
+
+export function buildStreamView<T extends { publishedAtMs?: number }>(
+  items: T[],
+  options: StreamViewOptions,
+): StreamView<T> {
+  const pageSize = options.pageSize ?? STREAM_PAGE_SIZE;
+  const entries = options.todayOnly ? todaysEntries(items, options.nowMs) : items;
+  const shown = entries.slice(0, Math.max(0, options.visibleCount));
+  const remaining = Math.max(0, entries.length - shown.length);
+
+  // While the feed is being read, the page says so instead of reporting a count that is about
+  // to be replaced.
+  const summary = options.loading
+    ? 'Loading stream…'
+    : options.todayOnly
+      ? 'Only what was published today · newest first'
+      : `${entriesLabel(items.length)} · every story, including ones older than today's edition`;
+
+  // Nothing to show is only a dead end when there are no sources at all. A feed that has
+  // entries, none of them from today, offers the way back out instead.
+  const empty: StreamEmptyState = options.loading || entries.length > 0
+    ? null
+    : !options.hasSources
+      ? 'no-subscriptions'
+      : items.length > 0
+        ? 'none-today'
+        : 'no-entries';
+
+  const footer = !options.loading && entries.length > 0 && remaining === 0
+    ? options.todayOnly
+      ? "End of today's stream"
+      : `End of the stream · ${entriesLabel(entries.length)}`
+    : null;
+
+  return {
+    entries,
+    shown,
+    remaining,
+    nextPageSize: remaining > 0 ? Math.min(pageSize, remaining) : null,
+    summary,
+    footer,
+    empty,
+  };
+}
