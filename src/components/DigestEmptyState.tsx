@@ -37,12 +37,12 @@ export function DigestEmptyState({
 
       <div role="status">
         <h3 id={headingId} className="font-serif text-base font-semibold tracking-tight text-[#1c1a17]">
-          {isMuted ? "Nothing left in today's digest" : 'Nothing new in the last 24 hours'}
+          {isMuted ? "Nothing left in today's digest" : 'A quiet day for your feeds'}
         </h3>
         <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-[#6f675c]">
           {isMuted
             ? "You marked every story here \u201cLess like this\u201d, so there is nothing left to read. Restore them to pick up where you left off, or choose Refresh at the top for a new mix."
-            : 'Your feeds have not published anything new in the last 24 hours. Choose Refresh at the top to look again.'}
+            : 'Nothing new from the feeds you follow in the last 24 hours. Choose Refresh at the top to look again, or read what they published earlier.'}
         </p>
       </div>
 
