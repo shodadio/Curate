@@ -83,14 +83,18 @@ A finished report is just these blocks, in this order, with nothing added around
 
 ## New feature work: route before coding
 
-Before writing code for any new feature or non-trivial change, call the Matt Pocock
-Skills router `ask-matt` (the `matt_pocock_skills__skill_ask_matt` tool). Follow its
-recommended flow before starting implementation. This replaces recalling individual
-skills from memory; a trivial fix or a question needs no routing.
+Before writing code for any new feature or non-trivial change, route through the Matt
+Pocock Skills router `ask-matt`. It is checked in at `.claude/skills/ask-matt/SKILL.md`,
+so a Claude Code session opened in this repository has `/ask-matt` with nothing to
+install. Upstream sets `disable-model-invocation: true` on it: the agent cannot run the
+router itself, so the reader types `/ask-matt`, or the agent reads that SKILL.md
+directly. Follow the flow it recommends before starting implementation. This replaces
+recalling individual skills from memory; a trivial fix or a question needs no routing.
 
-If the router is not available in this environment, do not skip it silently. Check once
-against the actual tool list, continue using the skills this harness does list and the
-repository's own conventions, and name the gap in **Open** ("ask-matt router
-unavailable; work not routed") in the reply that reports the work. Unrouted work is
+The router names skills; it does not install them. Only `ask-matt` is checked in here,
+so a route may point at a skill this repository does not have. Say which step is missing
+rather than paraphrasing a skill that is not present. If the router cannot be read at
+all, do not skip it silently: continue on the repository's own conventions and name the
+gap in **Open** ("work not routed") in the reply that reports the work. Unrouted work is
 never presented as routed.
 
