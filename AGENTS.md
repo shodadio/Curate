@@ -101,3 +101,9 @@ all, do not skip it silently: continue on the repository's own conventions and n
 gap in **Open** ("work not routed") in the reply that reports the work. Unrouted work is
 never presented as routed.
 
+When the client has no slash menu of its own, a skill is reached by reading it. Freebuff's
+`/` lists only its built-in commands, so `/grill-with-docs` in a request means: open
+`.claude/skills/grill-with-docs/SKILL.md` and follow it. The same holds for every skill
+named in this section, in any client that does not surface the checked-in skills as
+commands. Never report a skill as unavailable just because a slash menu does not list it.
+
