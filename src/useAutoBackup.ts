@@ -3,7 +3,9 @@ import { readAppData, subscribeToAppDataChanges } from './storage';
 import {
   backupPermission,
   canAutoBackup,
+  canExportToFolder,
   chooseBackupFile,
+  exportBackupToFolder,
   forgetBackupHandle,
   loadBackupHandle,
   rememberBackupHandle,
@@ -176,3 +178,5 @@ export function useAutoBackup(): AutoBackupControls {
 
   return { state, chooseFile, reconnect, saveNow, stop };
 }
+
+export { canExportToFolder, exportBackupToFolder };

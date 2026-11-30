@@ -2,7 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { readBackupFile } from '../lib/backup.ts';
-import { backupPermission, writeBackupFile, type AutoBackupHandle } from '../src/autoBackup.ts';
+import {
+  backupPermission,
+  canExportToFolder,
+  exportBackupToFolder,
+  writeBackupFile,
+  type AutoBackupHandle,
+} from '../src/autoBackup.ts';
 
 // A stand-in for the file handle the browser hands back, recording what was written.
 const fakeHandle = () => {
@@ -64,4 +70,42 @@ test('a refused write is reported instead of thrown', async () => {
 test('a handle without permission methods is treated as writable', async () => {
   const { handle } = fakeHandle();
   assert.equal(await backupPermission(handle), 'granted');
+});
+
+test('manual export asks for a folder only once and reuses it', async () => {
+  const browser = globalThis as unknown as {
+    window?: { showSaveFilePicker?: unknown; showDirectoryPicker?: unknown };
+    indexedDB?: unknown;
+  };
+  const originalWindow = browser.window;
+  const originalIndexedDb = browser.indexedDB;
+  const folder = { name: 'Backups' };
+  const written = fakeHandle();
+  let directoryPicks = 0;
+  const starts: unknown[] = [];
+  browser.window = {
+    showDirectoryPicker: async () => {
+      directoryPicks += 1;
+      return folder;
+    },
+    showSaveFilePicker: async (options?: { startIn?: unknown }) => {
+      starts.push(options?.startIn);
+      return written.handle;
+    },
+  } as typeof browser.window;
+  browser.indexedDB = undefined;
+
+  try {
+    assert.equal(canExportToFolder(), true);
+    const first = await exportBackupToFolder({ curator_sources: '[]' }, new Date('2026-11-28T09:00:00.000Z'));
+    const second = await exportBackupToFolder({ curator_sources: '[]' }, new Date('2026-11-29T09:00:00.000Z'));
+    assert.deepEqual(first, { kind: 'saved', name: 'curator-backup.json' });
+    assert.deepEqual(second, { kind: 'saved', name: 'curator-backup.json' });
+    assert.equal(directoryPicks, 1);
+    assert.deepEqual(starts, [folder, folder]);
+    assert.equal(readBackupFile(written.text()).ok, true);
+  } finally {
+    browser.window = originalWindow;
+    browser.indexedDB = originalIndexedDb;
+  }
 });
