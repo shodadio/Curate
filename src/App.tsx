@@ -1792,8 +1792,6 @@ export default function App() {
     showToast('Unread indicators reset');
   };
 
-  // Narrowing the stream starts it again at one page, so switching back to every entry does not
-  // land mid-list in a scroll the reader never made.
   // Every article carries its feed's own blurb and proves the feed was just read, so cache
   // both on the matching source: the description stays available offline, and the row's
   // sync status is honest without any extra request.
@@ -5890,11 +5888,10 @@ export default function App() {
           />
         )}
 
-                {activeTab === 'feeds' && (
+        {activeTab === 'feeds' && (
           <FeedsScreen
             articles={feedStreamArticles}
             loading={loadingFeedStream}
-            hasSources={sources.length > 0}
             renderKey={feedStreamRenderKey}
             sources={sources}
             selectedFeedSource={selectedFeedSource}
