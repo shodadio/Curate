@@ -132,6 +132,7 @@ export interface PruneResult<T> {
 interface BodyCarrier {
   fullText?: string;
   publishedAt?: string;
+  publishedAtMs?: number;
 }
 
 // The bodies of saved pieces are the largest thing the app stores, and they are also the only
@@ -141,11 +142,17 @@ export function pruneArticleBodies<T extends BodyCarrier>(items: T[], keepNewest
   if (!Array.isArray(items) || items.length === 0) {
     return { items: Array.isArray(items) ? items : [], prunedCount: 0, freedBytes: 0 };
   }
-  const dated = items.map((item, index) => ({
-    item,
-    index,
-    at: Date.parse(item?.publishedAt || '') || 0,
-  }));
+  const dated = items.map((item, index) => {
+    // The printed label is written for people ("Today · 3h ago"), so reading it as a date parsed
+    // to nothing and filed every piece saved today at the epoch — the newest saves were the ones
+    // whose bodies were dropped. The publication time is what the order needs; the label is only
+    // a fallback for a story that carries no timestamp.
+    const publishedAtMs = Number(item?.publishedAtMs);
+    const at = Number.isFinite(publishedAtMs) && publishedAtMs > 0
+      ? publishedAtMs
+      : (Date.parse(item?.publishedAt || '') || 0);
+    return { item, index, at };
+  });
   const keep = new Set(
     dated
       .slice()

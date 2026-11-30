@@ -99,6 +99,32 @@ test('pruning drops old bodies and keeps the newest few for offline reading', ()
   assert.equal(result.items[1].fullText, 'y'.repeat(50));
 });
 
+test('a piece saved today keeps its body however its date reads', () => {
+  // The server labels today's stories "Today · 1h ago", which names no date at all. Reading that
+  // label as one filed the newest saves at the epoch, so pruning dropped exactly the wrong pieces.
+  const noon = Date.parse('2026-11-30T12:00:00Z');
+  const items = [
+    { id: 'newest', fullText: 'a'.repeat(10), publishedAt: 'Today · 1h ago', publishedAtMs: noon - 60 * 60 * 1000 },
+    { id: 'this-morning', fullText: 'b'.repeat(10), publishedAt: 'Today · 9h ago', publishedAtMs: noon - 9 * 60 * 60 * 1000 },
+    { id: 'yesterday', fullText: 'c'.repeat(10), publishedAt: 'Nov 29, 2026', publishedAtMs: Date.parse('2026-11-29T09:00:00Z') },
+  ];
+  const result = pruneArticleBodies(items, 2);
+  assert.equal(result.prunedCount, 1);
+  assert.equal(result.items[0].fullText, 'a'.repeat(10));
+  assert.equal(result.items[1].fullText, 'b'.repeat(10));
+  assert.equal(result.items[2].fullText, undefined);
+});
+
+test('a save with only a printed date still orders by it', () => {
+  const items = [
+    { id: 'older', fullText: 'x'.repeat(10), publishedAt: 'Nov 27, 2026' },
+    { id: 'newer', fullText: 'y'.repeat(10), publishedAt: 'Nov 29, 2026' },
+  ];
+  const result = pruneArticleBodies(items, 1);
+  assert.equal(result.items[0].fullText, undefined);
+  assert.equal(result.items[1].fullText, 'y'.repeat(10));
+});
+
 test('pruning keeps the headline and summary of a piece whose body it drops', () => {
   const result = pruneArticleBodies([{ id: 'a', title: 'Title', summary: 'Summary', fullText: 'body' }], 0);
   assert.deepEqual(result.items[0], { id: 'a', title: 'Title', summary: 'Summary' });
