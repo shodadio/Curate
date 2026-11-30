@@ -32,7 +32,7 @@ import { readBackupFile, restorePlan } from '../lib/backup';
 import { migrateStoredMarkdown } from '../lib/markdownMigration';
 import { migrateStoryIds } from '../lib/storyIdMigration';
 import { editionDayLabel, editionMinutes as editionMinutesFor, readEditions, recordEdition, type Edition } from '../lib/editions';
-import { hasNewerThan, todaysEntries } from '../lib/feedFreshness';
+import { hasNewerThan, publishDateLabel, todaysEntries } from '../lib/feedFreshness';
 import { isDegenerateDescription } from '../lib/sourceMetadata';
 import { formatBytes, measureStorage, pruneArticleBodies, pruneReadingStats, type StorageReport } from '../lib/storageHealth';
 import { activeSources, applyFeedFailures, matchFailedSource, resumeFeed } from '../lib/sourceRetirement';
@@ -3172,10 +3172,10 @@ export default function App() {
 
   // A byline wraps like typeset copy: the dot stays with the word before it, so a narrow screen
   // never opens a line with a stray "·". The read time drops out below the small breakpoint.
-  const bylineLineFor = (item: { author?: string; source: string; publishedAt?: string; readTime?: string }) => {
+  const bylineLineFor = (item: { author?: string; source: string; publishedAt?: string; publishedAtMs?: number; readTime?: string }) => {
     // "Today · 12h ago" is one chunk: it moves to the next line whole rather than splitting "12h"
     // from "ago". The author's name is still free to wrap.
-    const published = decodeEntities(item.publishedAt || '').replace(/ /g, '\u00A0');
+    const published = decodeEntities(publishDateLabel(item)).replace(/ /g, '\u00A0');
     const lead = [bylineFor(item), published].filter(Boolean).join('\u00A0· ');
     return { lead, readTime: decodeEntities(item.readTime || '') };
   };
@@ -5890,7 +5890,7 @@ export default function App() {
                               {item.isOutOfBubble ? 'Outside your bubble' : displayFolder(item.folder)}
                             </span>
                             <span className="shrink-0 tracking-[0.14em] text-[#6f675c]">
-                              {decodeEntities(item.publishedAt || '')}
+                              {decodeEntities(publishDateLabel(item))}
                             </span>
                           </div>
 
@@ -6093,8 +6093,8 @@ export default function App() {
                             <p className="mt-1 truncate text-xs leading-relaxed text-[#6f675c]">{standfirst(item)}</p>
                             <p className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#6f675c]">
                               <span className="publication-title">{item.source}</span>
-                              {[decodeEntities(item.publishedAt || ''), decodeEntities(item.readTime || '')].filter(Boolean).length > 0 && (
-                                <span>· {[decodeEntities(item.publishedAt || ''), decodeEntities(item.readTime || '')].filter(Boolean).join(' · ')}</span>
+                              {[decodeEntities(publishDateLabel(item)), decodeEntities(item.readTime || '')].filter(Boolean).length > 0 && (
+                                <span>· {[decodeEntities(publishDateLabel(item)), decodeEntities(item.readTime || '')].filter(Boolean).join(' · ')}</span>
                               )}
                               {item.isOutOfBubble && (
                                 <span className="whitespace-nowrap font-bold text-[#8a5a24]">Outside your bubble</span>

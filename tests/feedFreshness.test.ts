@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { hasNewerThan, isPublishedToday, todaysEntries } from '../lib/feedFreshness.ts';
+import { hasNewerThan, isPublishedToday, publishDateLabel, todaysEntries } from '../lib/feedFreshness.ts';
 
 // Local times on purpose: the cutoff is the reader's own midnight.
 const at = (iso: string) => new Date(iso).getTime();
@@ -38,6 +38,37 @@ test('the narrowed stream keeps its order and drops everything older', () => {
     { id: 'earlier today', publishedAtMs: at('2026-11-28T06:00:00') },
   ];
   assert.deepEqual(todaysEntries(entries, now).map(entry => entry.id), ['newest', 'earlier today']);
+});
+
+test('a card dateline follows the reader\'s calendar, not the server\'s', () => {
+  const justAfterMidnight = new Date(2026, 10, 30, 0, 30).getTime();
+  const lateLastNight = new Date(2026, 10, 29, 23, 50).getTime();
+  // The server built this card while its own clock still read the 29th and wrote "Today".
+  assert.equal(
+    publishDateLabel({ publishedAtMs: lateLastNight, publishedAt: 'Today · 40m ago' }, justAfterMidnight),
+    'Nov 29, 2026',
+    'the reader has already turned the page',
+  );
+  assert.equal(
+    publishDateLabel({ publishedAtMs: new Date(2026, 10, 30, 0, 10).getTime() }, justAfterMidnight),
+    'Today · 20m ago',
+  );
+
+  const afternoon = new Date(2026, 10, 30, 15, 0).getTime();
+  assert.equal(
+    publishDateLabel({ publishedAtMs: new Date(2026, 10, 30, 12, 0).getTime() }, afternoon),
+    'Today · 3h ago',
+  );
+  assert.equal(
+    publishDateLabel({ publishedAtMs: new Date(2026, 10, 30, 16, 0).getTime() }, afternoon),
+    'Nov 30, 2026',
+    'a future-dated post is dated rather than claimed for today',
+  );
+});
+
+test('a card the server never dated keeps the label it was given', () => {
+  assert.equal(publishDateLabel({ publishedAt: 'Recently' }, 0), 'Recently');
+  assert.equal(publishDateLabel({}, 0), '');
 });
 
 test('a feed refresh only asks for a rebuild when it brought something newer', () => {

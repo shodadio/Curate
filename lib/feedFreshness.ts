@@ -20,6 +20,25 @@ export function todaysEntries<T extends { publishedAtMs?: number }>(items: T[], 
   return (Array.isArray(items) ? items : []).filter(item => isPublishedToday(item, nowMs));
 }
 
+// A card's dateline, on the reader's own calendar. The server writes one when it reads a feed,
+// but its clock is not the reader's: at 00:30 a story from 23:50 belongs to yesterday, while a
+// server still on the previous day calls it "Today". The same comparison the Today chip makes
+// decides the word, so a card listed under Today never carries another day's date.
+export function publishDateLabel(
+  item: { publishedAtMs?: number; publishedAt?: string },
+  nowMs: number = Date.now(),
+): string {
+  const published = Number(item?.publishedAtMs);
+  if (!Number.isFinite(published) || published <= 0) return item?.publishedAt || '';
+  const diffMins = Math.floor((nowMs - published) / 60000);
+  if (diffMins >= 0 && isPublishedToday(item, nowMs)) {
+    return diffMins < 60
+      ? `Today · ${Math.max(1, diffMins)}m ago`
+      : `Today · ${Math.floor(diffMins / 60)}h ago`;
+  }
+  return new Date(published).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
 // The newest publication date in a list, or 0 when nothing carries one. Undated feeds cannot
 // prove they are newer than anything, so they never count here.
 function newestPublishedAt(items: Array<{ publishedAtMs?: number }> | undefined | null): number {
