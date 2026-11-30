@@ -1481,6 +1481,9 @@ export default function App() {
     total: 0,
     paragraph: -1
   });
+  // Whether any of this session's audio has been audible yet. The bar keeps explaining itself
+  // until it has: the voice arrives well before the first sentence does on a slow machine.
+  const [speechHeard, setSpeechHeard] = useState<boolean>(false);
   const [speechVoices, setSpeechVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [speechVoiceUri, setSpeechVoiceUri] = useState<string>(() => {
     const saved = safeGetItem(SPEECH_VOICE_STORAGE_KEY);
@@ -3402,6 +3405,7 @@ export default function App() {
     setSpeechPaused(false);
     setSpeechArticleId(null);
     setSpeechProgress({ index: 0, total: 0, paragraph: -1 });
+    setSpeechHeard(false);
     publishListening('none');
   };
 
@@ -3529,6 +3533,10 @@ export default function App() {
       .then(blob => {
         if (session !== speechSessionRef.current || speechStateRef.current === 'idle') return;
         playSpeechAudio(blob, speechRate, {
+          onStarted: () => {
+            if (session !== speechSessionRef.current) return;
+            setSpeechHeard(true);
+          },
           onEnded: () => {
             if (session !== speechSessionRef.current || speechStateRef.current === 'idle') return;
             advanceSpeechQueue(chunk, index, session);
@@ -3551,6 +3559,7 @@ export default function App() {
 
     utterance.onstart = () => {
       speechStartedRef.current = true;
+      setSpeechHeard(true);
       setSpeechPlaying(true);
       setSpeechPaused(false);
     };
@@ -4804,10 +4813,12 @@ export default function App() {
   const speechPercent = speechProgress.total > 0
     ? Math.min(100, Math.round((speechProgress.index / speechProgress.total) * 100))
     : 0;
-  // A Kokoro load started by Listen runs before the first sentence exists, so the bar reports the
-  // download until the voice is ready: there is nothing to pause and no sentence to count.
-  const kokoroPreparing = readAloudActive && speechEngine === 'kokoro' && kokoroState.status === 'downloading';
-  const speechBarPercent = kokoroPreparing ? Math.round(kokoroState.progress * 100) : speechPercent;
+  // The bar explains the quiet from the first press until the first clip is audible. The voice
+  // downloads, and then a machine without a graphics card spends seconds writing that first
+  // sentence; through both there is nothing to pause and no sentence to count.
+  const speechDownloading = readAloudActive && speechEngine === 'kokoro' && kokoroState.status === 'downloading';
+  const speechPreparing = readAloudActive && speechEngine !== 'device' && !speechHeard;
+  const speechBarPercent = speechDownloading ? Math.round(kokoroState.progress * 100) : speechPercent;
 
   // Which paragraph the reader is on now: the first one still in view below the sticky header.
   const readerParagraphOnScreen = () => {
@@ -5378,12 +5389,18 @@ export default function App() {
                 <div
                   className="reader-track h-[3px] overflow-hidden"
                   role="progressbar"
-                  aria-valuenow={speechBarPercent}
+                  aria-valuenow={speechPreparing ? undefined : speechBarPercent}
                   aria-valuemin={0}
                   aria-valuemax={100}
-                  aria-label={kokoroPreparing ? 'Kokoro voice loading progress' : 'Read aloud progress'}
+                  aria-busy={speechPreparing}
+                  aria-label={speechDownloading ? 'Kokoro voice loading progress' : speechPreparing ? 'Getting the voice ready' : 'Read aloud progress'}
                 >
-                  <div className="reader-fill h-full transition-all duration-500" style={{ width: `${speechBarPercent}%` }} />
+                  {/* A download has a number to show; writing the first sentence does not, so
+                      the line pulses rather than sitting empty as if nothing were happening */}
+                  <div
+                    className={`reader-fill h-full transition-all duration-500 ${speechPreparing && !speechDownloading ? 'animate-pulse' : ''}`}
+                    style={{ width: `${speechPreparing && !speechDownloading ? 100 : speechBarPercent}%` }}
+                  />
                 </div>
 
                 <div className="flex items-center gap-2 p-2 pl-3">
@@ -5394,9 +5411,9 @@ export default function App() {
                       else startSpeech(selectedArticle);
                     }}
                     className="reader-play flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition disabled:opacity-40"
-                    disabled={kokoroPreparing}
-                    title={kokoroPreparing ? 'Loading the voice' : readAloudActive && !speechPaused ? 'Pause' : 'Play'}
-                    aria-label={kokoroPreparing ? 'Loading the Kokoro voice' : readAloudActive && !speechPaused ? 'Pause reading aloud' : readAloudActive ? 'Resume reading aloud' : 'Start reading aloud'}
+                    disabled={speechPreparing}
+                    title={speechDownloading ? 'Loading the voice' : speechPreparing ? 'Getting the first sentence ready' : readAloudActive && !speechPaused ? 'Pause' : 'Play'}
+                    aria-label={speechDownloading ? 'Loading the Kokoro voice' : speechPreparing ? 'Getting the first sentence ready' : readAloudActive && !speechPaused ? 'Pause reading aloud' : readAloudActive ? 'Resume reading aloud' : 'Start reading aloud'}
                   >
                     {readAloudActive && !speechPaused
                       ? <Pause className="w-3.5 h-3.5 fill-current" />
@@ -5405,13 +5422,13 @@ export default function App() {
 
                   <div className="min-w-0 flex-1 pl-1">
                     <p className="reader-ink truncate text-[0.8rem] font-semibold">
-                      {kokoroPreparing
-                        ? 'Loading Kokoro'
+                      {speechPreparing
+                        ? (speechDownloading ? 'Loading Kokoro' : 'Getting ready')
                         : readAloudActive ? (speechPaused ? 'Paused' : 'Listening') : 'Ready to listen'}
                     </p>
                     <p className="reader-dim truncate text-[0.68rem] tabular-nums">
-                      {kokoroPreparing
-                        ? `${speechBarPercent}% · downloading the voice, then it reads`
+                      {speechPreparing
+                        ? (speechDownloading ? `${speechBarPercent}% · downloading the voice` : 'preparing the first sentence')
                         : readAloudActive
                           ? `${speechPercent}% · ${Math.min(speechProgress.index + 1, speechProgress.total || 1)} of ${speechProgress.total || 1} sentences`
                           : `${speechVoiceLabel} at ${speechRate.toFixed(2)}×`}

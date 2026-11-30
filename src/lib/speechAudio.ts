@@ -7,6 +7,9 @@ import { silentWavDataUri, trimSilenceWav } from '../../lib/wav';
 interface PlayHandlers {
   onEnded: () => void;
   onError: (reason?: unknown) => void;
+  // Fired once the clip is actually audible rather than merely handed to the player: on a machine
+  // without a graphics card that gap is long enough for the reader to think nothing is coming.
+  onStarted?: () => void;
 }
 
 interface SpeechAudioSlot {
@@ -181,7 +184,9 @@ export function playSpeechAudio(blob: Blob, rate: number, handlers: PlayHandlers
     handlers.onError(reason);
   };
 
-  player.onplaying = null;
+  player.onplaying = () => {
+    handlers.onStarted?.();
+  };
   player.onended = () => {
     loaded = false;
     releaseSpeechAudioSlot(slot);
