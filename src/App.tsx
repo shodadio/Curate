@@ -4574,6 +4574,8 @@ export default function App() {
   // The feed the masthead points at: the saved source when it matches, otherwise the
   // article's own publication name.
   const readerSourceTitle = readerSource?.title || selectedArticle?.source || '';
+  // The same dateline the card carried, so opening a story never changes its date.
+  const readerDateline = selectedArticle ? publishDateLabel(selectedArticle) : '';
 
   // The publication in the masthead is also a way back to it: tapping the icon or the name
   // closes the reader and opens that feed's own chronological stream.
@@ -5188,8 +5190,8 @@ export default function App() {
                 {selectedArticle.author && (
                   <span className="reader-ink font-medium">By {selectedArticle.author}</span>
                 )}
-                {selectedArticle.publishedAt && (
-                  <span>{decodeEntities(selectedArticle.publishedAt)}</span>
+                {readerDateline && (
+                  <span>{decodeEntities(readerDateline)}</span>
                 )}
                 {selectedArticle.readTime && (
                   <span>{decodeEntities(selectedArticle.readTime)}</span>
