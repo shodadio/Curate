@@ -1021,6 +1021,9 @@ export default function App() {
 
   // Hidden cards: each "Less like this" keeps the story in place as an inline Undo target
   const [mutedCards, setMutedCards] = useState<Record<string, DigestItem>>({});
+  // "Fewer like this" can replace a like the reader already gave on the same story. The undo
+  // puts that vote back, so the control is a true inverse rather than a purge of both votes.
+  const replacedVoteRef = React.useRef<Record<string, { moreIds: boolean; feedback?: SemanticFeedbackItem }>>({});
 
   // Add source modal state
   const [showAddSourceModal, setShowAddSourceModal] = useState<boolean>(false);
@@ -2350,6 +2353,12 @@ export default function App() {
   const handleLess = (item: DigestItem) => {
     const isAlreadyLess = (signals.lessIds || []).includes(item.id);
     const existingFeedback = semanticFeedback.find(entry => entry.id === item.id);
+    // Note the like this click is about to replace, so an undo can hand it back.
+    const replaced = {
+      moreIds: (signals.moreIds || []).includes(item.id),
+      feedback: existingFeedback?.vote === 'like' ? existingFeedback : undefined,
+    };
+    if (replaced.moreIds || replaced.feedback) replacedVoteRef.current[item.id] = replaced;
     if (isAlreadyLess && !mutedCards[item.id]) {
       if (existingFeedback?.vote === 'dislike') {
         undoHandleLess(item.id);
@@ -2381,28 +2390,38 @@ export default function App() {
   };
 
   const undoHandleLess = (itemId: string) => {
-    const item = mutedCards[itemId] || digest.find(d => d.id === itemId) || feedStreamArticles.find(d => d.id === itemId);
+    const replaced = replacedVoteRef.current[itemId];
+    delete replacedVoteRef.current[itemId];
 
     setMutedCards(prev => {
       const next = { ...prev };
       delete next[itemId];
       return next;
     });
-    removeSemanticFeedback(itemId);
 
     setSignals(prev => ({
       ...prev,
       lessIds: (prev.lessIds || []).filter(id => id !== itemId),
+      // Put back the like this story carried before "Fewer like this" replaced it.
+      moreIds: replaced?.moreIds ? Array.from(new Set([...(prev.moreIds || []), itemId])) : prev.moreIds,
       moreTopics: [],
       lessTopics: [],
       more: [],
       less: [],
     }));
 
-    showToast('Story restored');
+    if (replaced?.feedback) {
+      const restored = replaced.feedback;
+      setSemanticFeedback(prev => [...prev.filter(entry => entry.id !== itemId), restored].slice(-40));
+    } else {
+      removeSemanticFeedback(itemId);
+    }
+
+    showToast(replaced?.feedback ? 'Story restored — your like is back' : 'Story restored');
   };
 
   const permanentlyDismissMuted = (itemId: string) => {
+    delete replacedVoteRef.current[itemId];
     setMutedCards(prev => {
       const next = { ...prev };
       delete next[itemId];
@@ -2610,7 +2629,7 @@ export default function App() {
       try {
         data = responseText ? JSON.parse(responseText) : null;
       } catch {
-        // The server may return a non-JSON error page, such as for an oversized request.
+        // A proxy in front of the server may answer with a page instead of JSON.
       }
       if (!res.ok) {
         setImportError(res.status === 413
