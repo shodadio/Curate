@@ -120,7 +120,7 @@ export function SourcesScreen({
 }: SourcesScreenProps) {
   const {
     query, setQuery, visibleCount, setVisibleCount, expandedIds, setExpandedIds,
-    sourcesByFolder, filteredSourcesByFolder, failedSources,
+    sections, filteredSections, failedSources,
   } = useSourcesScreen(sources);
   return (
         <div className="-mt-6 sm:-mt-8 space-y-8 animate-fade-in">
@@ -128,7 +128,7 @@ export function SourcesScreen({
             <div>
               <h2 className="font-serif text-[1.6rem] font-semibold leading-tight text-[#1c1a17]">Sources</h2>
               <p className="mt-1 text-[12px] text-[#6f675c]">
-                {sources.length} {sources.length === 1 ? 'source' : 'sources'} in {Object.keys(sourcesByFolder).length} {Object.keys(sourcesByFolder).length === 1 ? 'folder' : 'folders'}
+                {sources.length} {sources.length === 1 ? 'source' : 'sources'} in {Object.keys(sections).length} {Object.keys(sections).length === 1 ? 'section' : 'sections'}
               </p>
             </div>
             {/* The rule closes the heading, and the actions follow it: Saved and Settings
@@ -524,28 +524,28 @@ Search for writers, publications, or topics. Curator checks whether each result 
           <div className="space-y-6">
             {(() => {
               // One page of rows at a time: a 85-source library built every row at once and made
-              // a 14,000-point document. The folder heading still counts the whole folder.
-              const sortedFolders = Object.entries(filteredSourcesByFolder).sort(([a], [b]) => a.localeCompare(b));
-              const folderTotals: Record<string, number> = {};
-              sortedFolders.forEach(([folder, rows]) => { folderTotals[folder] = rows.length; });
+              // a 14,000-point document. The section heading still counts the whole section.
+              const sortedSections = Object.entries(filteredSections).sort(([a], [b]) => a.localeCompare(b));
+              const sectionTotals: Record<string, number> = {};
+              sortedSections.forEach(([section, rows]) => { sectionTotals[section] = rows.length; });
               let remaining = visibleCount;
               const shown: Array<[string, SourceItem[]]> = [];
-              for (const [folder, folderSources] of sortedFolders) {
+              for (const [section, sectionSources] of sortedSections) {
                 if (remaining <= 0) break;
-                const take = folderSources.slice(0, remaining);
+                const take = sectionSources.slice(0, remaining);
                 remaining -= take.length;
-                if (take.length > 0) shown.push([folder, take]);
+                if (take.length > 0) shown.push([section, take]);
               }
-              const total = sortedFolders.reduce((n, [, rows]) => n + rows.length, 0);
+              const total = sortedSections.reduce((n, [, rows]) => n + rows.length, 0);
               const shownCount = shown.reduce((n, [, rows]) => n + rows.length, 0);
               return (
                 <>
-                  {shown.map(([folder, folderSources]) => (
-              <div key={folder} className="space-y-3">
+                  {shown.map(([section, sectionSources]) => (
+              <div key={section} className="space-y-3">
                 <h3 className="text-[12px] font-semibold text-[#6f675c] border-b border-[#ddd2bc] pb-2">
-                  {folder} ({folderTotals[folder] ?? folderSources.length})
+                  {section} ({sectionTotals[section] ?? sectionSources.length})
                 </h3>
-                {folderSources.map((src) => {
+                {sectionSources.map((src) => {
                   const avatarUrl = getSourceAvatar(src.feedUrl);
                   const isRefreshing = refreshingSourceId === src.id;
                   const descriptionOpen = expandedIds.includes(src.id);
@@ -742,7 +742,7 @@ Search for writers, publications, or topics. Curator checks whether each result 
                 </>
               );
             })()}
-            {query.trim() && Object.keys(filteredSourcesByFolder).length === 0 && (
+            {query.trim() && Object.keys(filteredSections).length === 0 && (
               <p className="rounded-xl border border-[#ddd2bc] bg-[#ece4d1] px-4 py-5 text-center text-sm text-[#6f675c]">
                 No sources match “{query.trim()}”. Try another name, folder, category, or feed URL.
               </p>

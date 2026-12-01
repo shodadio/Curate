@@ -3,8 +3,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { LIST_PAGE_SIZE } from '../paging';
 import {
   filterFailedSources,
-  filterSourcesByFolder,
-  groupSourcesByFolder,
+  filterSourcesBySection,
+  groupSourcesBySection,
   type PlacedSource,
 } from '../../lib/sourceSearch';
 
@@ -19,10 +19,10 @@ export function useSourcesScreen<T extends PlacedSource>(sources: T[]) {
   // A typed search starts the list again at one page.
   useEffect(() => { setVisibleCount(LIST_PAGE_SIZE); }, [query]);
 
-  // The heading counts every folder the library has, failures included; the list below shows the
-  // active rows, narrowed by the query, and the failures get their own section.
-  const sourcesByFolder = useMemo(() => groupSourcesByFolder(sources), [sources]);
-  const filteredSourcesByFolder = useMemo(() => filterSourcesByFolder(sources, query), [sources, query]);
+  // The count above the list sees every section the library has, failures included; the list
+  // below shows the active rows, narrowed by the query, and the failures get their own section.
+  const sections = useMemo(() => groupSourcesBySection(sources), [sources]);
+  const filteredSections = useMemo(() => filterSourcesBySection(sources, query), [sources, query]);
   const failedSources = useMemo(() => filterFailedSources(sources, query), [sources, query]);
 
   return {
@@ -32,8 +32,8 @@ export function useSourcesScreen<T extends PlacedSource>(sources: T[]) {
     setVisibleCount,
     expandedIds,
     setExpandedIds,
-    sourcesByFolder,
-    filteredSourcesByFolder,
+    sections,
+    filteredSections,
     failedSources,
   };
 }
