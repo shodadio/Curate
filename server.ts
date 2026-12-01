@@ -43,7 +43,7 @@ import { findVideoEmbed, videoEmbedFromUrl, type VideoEmbed } from './lib/videoE
 import { apifyCandidatesFromDataset, apifySearchInput, apifySearchUrl } from './lib/apifySearch';
 import { normalizeModelCatalog } from './lib/modelCatalog';
 import { applePodcastFeedUrl, commonFeedPathCandidates, ensureHttpProtocol, extractAlternateFeedsFromHtml, podcastSeriesName, samePodcastName } from './lib/feedDiscovery';
-import { createFeedFetcher } from './lib/feedFetching';
+import { createFeedFetcher, type FeedValidators } from './lib/feedFetching';
 import {
   parseArticleAuthorsBody,
   parseArticleTextBody,
@@ -215,6 +215,10 @@ interface PageResponse {
   url: string;
   contentType: string;
   text: string;
+  // A feed that answered "not modified": the caller's copy of the body is still current.
+  notModified?: boolean;
+  etag?: string;
+  lastModified?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -349,11 +353,36 @@ const recordGeminiUsage = (response: any) => {
 
 loadUsage();
 
-function requestOnce(url: URL, timeoutMs: number, maxBytes: number = MAX_PAGE_BYTES): Promise<{ redirectTo?: string; page?: PageResponse }> {
+// Validators answer for one address only, and "https://example.com" and "https://example.com/"
+// are the same address written two ways.
+const belongsTo = (validators: FeedValidators | undefined, url: URL): boolean => {
+  if (!validators?.url) return false;
+  try {
+    return new URL(validators.url).toString() === url.toString();
+  } catch {
+    return false;
+  }
+};
+
+// A header can arrive more than once; the first is what the origin meant to say.
+const headerText = (value: string | string[] | undefined): string | undefined => {
+  const first = Array.isArray(value) ? value[0] : value;
+  return first ? String(first) : undefined;
+};
+
+function requestOnce(
+  url: URL,
+  timeoutMs: number,
+  maxBytes: number = MAX_PAGE_BYTES,
+  validators?: FeedValidators,
+): Promise<{ redirectTo?: string; page?: PageResponse }> {
   usageDelta({ outboundRequests: 1 });
   return new Promise((resolve, reject) => {
     const isHttps = url.protocol === 'https:';
     const requester = isHttps ? https.request : http.request;
+    // Validators belong to the address that issued them, so a hop that is not that address is
+    // asked as a plain request rather than shown another resource's tag.
+    const conditional = belongsTo(validators, url) ? validators : undefined;
     const req = requester(
       {
         protocol: url.protocol,
@@ -365,7 +394,9 @@ function requestOnce(url: URL, timeoutMs: number, maxBytes: number = MAX_PAGE_BY
         headers: {
           'User-Agent': 'Mozilla/5.0 (compatible; CuratorRSSInvestigator/1.0)',
           'Accept': 'application/rss+xml, application/atom+xml, application/feed+json, application/xml, text/xml, text/html;q=0.9, */*;q=0.8',
-          'Accept-Encoding': 'identity'
+          'Accept-Encoding': 'identity',
+          ...(conditional?.etag ? { 'If-None-Match': conditional.etag } : {}),
+          ...(conditional?.lastModified ? { 'If-Modified-Since': conditional.lastModified } : {}),
         }
       },
       (res) => {
@@ -378,6 +409,24 @@ function requestOnce(url: URL, timeoutMs: number, maxBytes: number = MAX_PAGE_BY
           } catch {
             reject(new BlockedUrlError('Redirected to an invalid URL'));
           }
+          return;
+        }
+        // "Not modified" is an answer, not a body: the caller keeps what it already read, and
+        // nothing is downloaded past this point.
+        if (status === 304) {
+          res.resume();
+          resolve({
+            page: {
+              ok: false,
+              status,
+              url: url.toString(),
+              contentType: String(res.headers['content-type'] || ''),
+              text: '',
+              notModified: true,
+              etag: headerText(res.headers.etag),
+              lastModified: headerText(res.headers['last-modified']),
+            },
+          });
           return;
         }
         res.setEncoding('utf8');
@@ -402,7 +451,9 @@ function requestOnce(url: URL, timeoutMs: number, maxBytes: number = MAX_PAGE_BY
               status,
               url: url.toString(),
               contentType: String(res.headers['content-type'] || ''),
-              text
+              text,
+              etag: headerText(res.headers.etag),
+              lastModified: headerText(res.headers['last-modified'])
             }
           });
         });
@@ -419,10 +470,15 @@ function requestOnce(url: URL, timeoutMs: number, maxBytes: number = MAX_PAGE_BY
   });
 }
 
-async function fetchPublicPage(targetUrl: string, timeoutMs = 4500, maxBytes: number = MAX_PAGE_BYTES): Promise<PageResponse> {
+async function fetchPublicPage(
+  targetUrl: string,
+  timeoutMs = 4500,
+  maxBytes: number = MAX_PAGE_BYTES,
+  validators?: FeedValidators,
+): Promise<PageResponse> {
   let current = await assertPublicHttpUrl(targetUrl);
   for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
-    const result = await requestOnce(current, timeoutMs, maxBytes);
+    const result = await requestOnce(current, timeoutMs, maxBytes, validators);
     if (result.page) return result.page;
     current = await assertPublicHttpUrl(result.redirectTo as string);
   }
@@ -1084,10 +1140,12 @@ async function startServer() {
   // with, so a first-run digest draws on exactly what the server falls back to.
 
   // Every read of a feed goes through one cache, so repeated requests for the same publication
-  // cost one network read inside the cache window. The fetching itself lives in
-  // lib/feedFetching.ts, where a test can hand it a fake page instead of a socket.
+  // cost one network read inside the cache window. After it, the feed is asked whether it
+  // changed instead of being downloaded again: an archive-sized feed that nobody touched costs
+  // a header exchange, not megabytes. The fetching itself lives in lib/feedFetching.ts, where a
+  // test can hand it a fake page instead of a socket.
   const feedFetcher = createFeedFetcher({
-    fetchPage: (feedUrl, timeoutMs) => fetchPublicPage(feedUrl, timeoutMs, MAX_FEED_BYTES),
+    fetchPage: (feedUrl, timeoutMs, validators) => fetchPublicPage(feedUrl, timeoutMs, MAX_FEED_BYTES, validators),
     // The directory's own blurb for a publication whose feed and page carry none.
     fallbackDescription: (url) => directorySummaryForSiteUrl(url),
     onFetch: () => usageDelta({ feedFetches: 1 }),

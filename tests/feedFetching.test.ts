@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createFeedFetcher, type FeedPage } from '../lib/feedFetching.ts';
+import { createFeedFetcher, type FeedPage, type FeedValidators } from '../lib/feedFetching.ts';
 
 const page = (text: string, status = 200): FeedPage => ({ ok: status >= 200 && status < 300, status, text });
 
@@ -17,9 +17,9 @@ const build = (overrides: Partial<Parameters<typeof createFeedFetcher>[0]> = {})
     onWarn: (message: string) => warnings.push(message),
     ...overrides,
     // Every test counts its reads, even the ones that answer with something else.
-    fetchPage: async (url: string, timeoutMs: number) => {
+    fetchPage: async (url: string, timeoutMs: number, validators?: FeedValidators) => {
       calls.push(url);
-      return overrides.fetchPage ? overrides.fetchPage(url, timeoutMs) : page(rss());
+      return overrides.fetchPage ? overrides.fetchPage(url, timeoutMs, validators) : page(rss());
     },
   });
   return { fetcher, calls, warnings, advance: (ms: number) => { clock += ms; } };
@@ -49,6 +49,97 @@ test('a feed is read again once the cache window has passed', async () => {
   advance(6 * 60 * 1000);
   await fetcher.fetchFeed('https://example.com/feed', 'Example', 'General');
   assert.equal(calls.length, 2);
+});
+
+test('a stale feed asks whether it changed, and a 304 reuses the copy already read', async () => {
+  const asked: Array<FeedValidators | undefined> = [];
+  const { fetcher, advance } = build({
+    fetchPage: async (_url: string, _timeoutMs: number, validators?: FeedValidators) => {
+      asked.push(validators);
+      if (validators?.etag) {
+        return { ok: false, status: 304, text: '', notModified: true, etag: validators.etag };
+      }
+      return { ok: true, status: 200, text: rss(story(1)), etag: 'W/"v1"', lastModified: 'Wed, 25 Nov 2026 20:47:21 GMT' };
+    },
+  });
+
+  await fetcher.fetchFeed('https://example.com/feed', 'Example', 'General');
+  advance(6 * 60 * 1000);
+  const second = await fetcher.fetchFeed('https://example.com/feed', 'Example', 'General');
+
+  // The first read had nothing to compare against; the second asks about exactly what it read.
+  assert.equal(asked[0], undefined);
+  assert.deepEqual(asked[1], {
+    url: 'https://example.com/feed',
+    etag: 'W/"v1"',
+    lastModified: 'Wed, 25 Nov 2026 20:47:21 GMT',
+  });
+  // A 304 is an answer, not a failure: the stories already read are the stories to show.
+  assert.deepEqual(second.items.map((item: any) => item.title), ['Story 1']);
+
+  // And the answer is fresh for another window, so a third look costs no network at all.
+  advance(1000);
+  await fetcher.fetchFeed('https://example.com/feed', 'Example', 'General');
+  assert.equal(asked.length, 2);
+});
+
+test('a feed that did change replaces the copy and the validators it will ask about next', async () => {
+  const asked: Array<FeedValidators | undefined> = [];
+  let body = rss(story(1));
+  let etag = 'W/"v1"';
+  const { fetcher, advance } = build({
+    fetchPage: async (_url: string, _timeoutMs: number, validators?: FeedValidators) => {
+      asked.push(validators);
+      if (validators?.etag === etag) {
+        return { ok: false, status: 304, text: '', notModified: true, etag };
+      }
+      return { ok: true, status: 200, text: body, etag };
+    },
+  });
+
+  await fetcher.fetchFeed('https://example.com/feed', 'Example', 'General');
+  body = rss(story(2));
+  etag = 'W/"v2"';
+  advance(6 * 60 * 1000);
+  const second = await fetcher.fetchFeed('https://example.com/feed', 'Example', 'General');
+  assert.deepEqual(second.items.map((item: any) => item.title), ['Story 2']);
+
+  advance(6 * 60 * 1000);
+  const third = await fetcher.fetchFeed('https://example.com/feed', 'Example', 'General');
+  assert.equal(asked[2]?.etag, 'W/"v2"');
+  assert.deepEqual(third.items.map((item: any) => item.title), ['Story 2']);
+});
+
+test('a manual refresh reads the feed whole instead of asking whether it changed', async () => {
+  const asked: Array<FeedValidators | undefined> = [];
+  const { fetcher, advance } = build({
+    fetchPage: async (_url: string, _timeoutMs: number, validators?: FeedValidators) => {
+      asked.push(validators);
+      return { ok: true, status: 200, text: rss(story(1)), etag: 'W/"v1"' };
+    },
+  });
+
+  await fetcher.fetchFeed('https://example.com/feed', 'Example', 'General');
+  advance(6 * 60 * 1000);
+  await fetcher.fetchFeed('https://example.com/feed', 'Example', 'General', undefined, { force: true });
+  assert.equal(asked[1], undefined);
+});
+
+test('a feed that offers no way to tell it changed is read again in full', async () => {
+  const asked: Array<FeedValidators | undefined> = [];
+  const { fetcher, advance } = build({
+    fetchPage: async (_url: string, _timeoutMs: number, validators?: FeedValidators) => {
+      asked.push(validators);
+      return page(rss(story(1)));
+    },
+  });
+
+  await fetcher.fetchFeed('https://example.com/feed', 'Example', 'General');
+  advance(6 * 60 * 1000);
+  await fetcher.fetchFeed('https://example.com/feed', 'Example', 'General');
+
+  // Nothing to compare against, so there is nothing to ask: the body is read as before.
+  assert.equal(asked[1], undefined);
 });
 
 test('a cached copy takes the categories of the request that reads it', async () => {

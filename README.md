@@ -106,6 +106,7 @@ Modern digital reading is burdened by infinite feeds, engagement algorithms, and
 - **Private Address Blocking**: Rejects connections to loopback (`127.0.0.0/8`, `::1`), private ranges (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`), CGNAT (`100.64.0.0/10`), link-local/cloud metadata (`169.254.0.0/16`, `fe80::/10`, `metadata.google.internal`), and multicast addresses.
 - **Safe Redirect Resolution**: Limits redirect hops to 4 with re-validation on every hop.
 - **Payload Size Cap**: Enforces a strict 2MB maximum page download limit (`MAX_PAGE_BYTES`) to prevent denial-of-service memory exhaustion. A feed is read whole, because its last item ends at the end of the document, so it gets a larger 8MB ceiling (`MAX_FEED_BYTES`); a publication may ship its entire archive in one feed, which the page ceiling would silently drop.
+- **An Unchanged Feed Is Not Downloaded Again**: the feed cache keeps the `ETag` and `Last-Modified` a feed answered with, so a read after its five-minute window asks whether the feed changed instead of fetching it whole. A `304` reuses the parsed stories already held, which means an archive-sized feed that nobody touched costs one header exchange rather than megabytes — the size ceiling then only applies to a feed that actually grew. A feed that sends neither header, or a manual refresh, is still read in full.
 
 ### 6. Provider-Configurable Curation & Semantic Ranking
 - Digest curation can use a configurable OpenAI-compatible chat endpoint, Anthropic, optional Gemini, or the built-in deterministic engine.
