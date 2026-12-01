@@ -1935,6 +1935,23 @@ export default function App() {
     }
   };
 
+  // A build the reader started can be stopped by the same control. The request is abandoned and
+  // the screen goes back to the edition already on it; orphaning the request first is what keeps
+  // its catch and finally from reporting the abort as a failed build.
+  const stopDigestBuild = () => {
+    const controller = digestAbortRef.current;
+    if (!controller) return;
+    digestRequestRef.current += 1;
+    controller.abort();
+    digestAbortRef.current = null;
+    freshRoundPendingRef.current = false;
+    deferredRebuildRef.current = false;
+    setLoadingDigest(false);
+    setFreshBuildRunning(false);
+    setDigestSlow(false);
+    showToast('Stopped building the edition');
+  };
+
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [pendingReset, setPendingReset] = useState(false);
   const [pendingDeadDelete, setPendingDeadDelete] = useState(false);
@@ -5081,14 +5098,17 @@ export default function App() {
                 <div role="group" aria-label="Edition controls" className="flex shrink-0 items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={() => generateDigest({ fresh: true })}
-                    disabled={loadingDigest}
-                    aria-label={loadingDigest ? 'Refreshing the edition' : 'Refresh the edition'}
-                    title={loadingDigest ? 'Refreshing the edition' : 'Refresh the edition'}
+                    onClick={() => (loadingDigest ? stopDigestBuild() : generateDigest({ fresh: true }))}
+                    aria-label={loadingDigest ? 'Stop building the edition' : 'Refresh the edition'}
+                    title={loadingDigest ? 'Stop building the edition' : 'Refresh the edition'}
                     className="masthead-control"
                   >
+                    {/* A building edition offers the stop it can honour, rather than a wheel that
+                        spins with no way out; the status line already says what is happening. */}
                     <span className="masthead-stamp">
-                      <RefreshCw aria-hidden="true" className={`h-4 w-4 ${loadingDigest ? 'animate-spin' : ''}`} />
+                      {loadingDigest
+                        ? <Square aria-hidden="true" className="h-3 w-3 fill-current" />
+                        : <RefreshCw aria-hidden="true" className="h-4 w-4" />}
                     </span>
                   </button>
                   <button
