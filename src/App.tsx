@@ -3425,7 +3425,7 @@ export default function App() {
     const byline = bylineLineFor(item);
     // A saved card names the shelf its source goes by, so a reader can see why a search found
     // the piece rather than having to look the publication up in Sources.
-    const label = inSavedQueue ? savedItemLabel(item, savedSourceLabels) : '';
+    const label = savedItemLabel(item, savedSourceLabels);
     const status = actions.isReadThrough ? 'Read through' : actions.isClicked ? actions.openedLabel : '';
     const sourceIcon = getSourceAvatar(item.url);
 
@@ -3477,10 +3477,8 @@ export default function App() {
             </span>
             {/* A long publication name pushes a label beside it onto a line of its own, where a
                 separator would read as a stray bullet; the label sits under the name instead, as
-                it does in the reader's masthead. */}
-            {inSavedQueue && (
-              <span className="mt-0.5 block text-[#6f675c]">{label}</span>
-            )}
+                it does in the reader's masthead. Every stream that uses this card shows it. */}
+            <span className="mt-0.5 block text-[#6f675c]">{label}</span>
           </span>
           <span className="shrink-0 text-[#6f675c]">{decodeEntities(publishDateLabel(item))}</span>
         </div>
