@@ -3,6 +3,7 @@
 // document and a description of the source, and answers with the items as the reader sees them.
 
 import { ARTICLE_BODY_CLEANER_VERSION, articleLooksIncomplete, cleanHtml, htmlToReadableText, trimSummaryFurniture } from './markup';
+import { DIGEST_MAX_AGE_MS } from './ranking';
 import { parseFeedChannelDescription, parseFeedItemAuthor } from './sourceMetadata';
 import { storyIdFor } from './storyId';
 import { findVideoEmbed, videoEmbedFromUrl, type VideoEmbed } from './videoEmbed';
@@ -78,6 +79,21 @@ export function formatPublishDate(dateStr: string, now: Date = new Date()): stri
   }
 }
 
+// Fifteen stories keep the Feeds stream's history for a publication that posts rarely. A busy
+// one is read on while its stories are still inside the day the digest draws on, so a story that
+// arrives after the fifteenth is not invisible; the budget stops a firehose filling the cache.
+export const FEED_ITEMS_FLOOR = 15;
+export const FEED_ITEMS_BUDGET = 40;
+
+// A feed that lists one story out of order should not end the read on it. Two stories past the
+// day in a row means the document has moved on to days the digest will not use.
+const STALE_RUN_LIMIT = 2;
+
+// A story with no date cannot prove it belongs to today, so it counts as past the day: an
+// undated feed is read to the floor and no further, exactly as it always was.
+const pastDigestDay = (publishedAtMs: number, now: Date): boolean =>
+  !Number.isFinite(publishedAtMs) || now.getTime() - publishedAtMs > DIGEST_MAX_AGE_MS;
+
 export function parseFeedItems(xml: string, context: FeedParseContext): ParsedFeedItem[] {
   const { sourceTitle, folder, baseUrl, categories, fallbackDescription = '' } = context;
   const now = context.now || new Date();
@@ -86,7 +102,9 @@ export function parseFeedItems(xml: string, context: FeedParseContext): ParsedFe
   const regex = /<(?:item|entry)\b[^>]*>([\s\S]*?)<\/(?:item|entry)>/gi;
   let m: RegExpExecArray | null;
 
-  while ((m = regex.exec(xml)) !== null && items.length < 15) {
+  let staleRun = 0;
+  while ((m = regex.exec(xml)) !== null) {
+    if (items.length >= FEED_ITEMS_BUDGET || staleRun >= STALE_RUN_LIMIT) break;
     const block = m[1];
     const titleMatch = block.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
     const title = cleanHtml(titleMatch ? titleMatch[1] : 'Untitled');
@@ -130,6 +148,13 @@ export function parseFeedItems(xml: string, context: FeedParseContext): ParsedFe
       : rawDate;
     const publishedAt = formatPublishDate(dated, now);
     const publishedAtMs = dated ? new Date(dated).getTime() : NaN;
+    // Past the floor the read follows the day rather than a count: an older story is not what
+    // keeps it going, though the stream still gets its history from the fifteen above this line.
+    if (items.length >= FEED_ITEMS_FLOOR && pastDigestDay(publishedAtMs, now)) {
+      staleRun += 1;
+      continue;
+    }
+    staleRun = 0;
     // The reader credits the writer; feeds that name nobody leave the publication to speak for it.
     const author = parseFeedItemAuthor(block, sourceTitle);
 

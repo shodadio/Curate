@@ -155,7 +155,49 @@ test('a piece that ends by offering the rest is marked as a teaser', () => {
   assert.equal(story._needsArticleFetch, true);
 });
 
-test('a feed cannot hand the reader more than fifteen stories in one read', () => {
+const dated = (index: number, date: string) => item(`
+  <title>Story ${index}</title>
+  <link>https://example.com/${index}</link>
+  <description>${'Body. '.repeat(30)}</description>
+  <pubDate>${date}</pubDate>
+`);
+const TODAY_DATE = 'Mon, 30 Nov 2026 11:00:00 GMT';
+const OLD_DATE = 'Sat, 31 Oct 2026 08:00:00 GMT';
+
+test('a busy feed is read past its fifteenth story, because the day is not over', () => {
+  const items = Array.from({ length: 22 }, (_, index) => dated(index, TODAY_DATE)).join('');
+  const parsed = parseFeedItems(rss(items), context());
+
+  assert.equal(parsed.length, 22);
+  assert.equal(parsed[21].title, 'Story 21');
+});
+
+test('a quiet feed still hands back fifteen stories, so the stream keeps its history', () => {
+  const items = Array.from({ length: 22 }, (_, index) => dated(index, index < 3 ? TODAY_DATE : OLD_DATE)).join('');
+  const parsed = parseFeedItems(rss(items), context());
+
+  assert.equal(parsed.length, 15);
+  assert.equal(parsed[14].title, 'Story 14');
+});
+
+test('one story with a misplaced date does not end the read early', () => {
+  const items = [
+    ...Array.from({ length: 16 }, (_, index) => dated(index, TODAY_DATE)),
+    dated(16, OLD_DATE),
+    dated(17, TODAY_DATE),
+  ].join('');
+  const parsed = parseFeedItems(rss(items), context());
+
+  assert.equal(parsed.length, 17);
+  assert.equal(parsed[16].title, 'Story 17');
+});
+
+test('a firehose stops at the read budget instead of filling the cache', () => {
+  const items = Array.from({ length: 70 }, (_, index) => dated(index, TODAY_DATE)).join('');
+  assert.equal(parseFeedItems(rss(items), context()).length, 40);
+});
+
+test('a feed that names no dates is read to the floor and no further', () => {
   const items = Array.from({ length: 20 }, (_, index) =>
     item(`<title>Story ${index}</title><link>https://example.com/${index}</link><description>${'Body. '.repeat(30)}</description>`)
   ).join('');
