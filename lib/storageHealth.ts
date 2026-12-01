@@ -143,7 +143,7 @@ export function pruneArticleBodies<T extends BodyCarrier>(items: T[], keepNewest
     return { items: Array.isArray(items) ? items : [], prunedCount: 0, freedBytes: 0 };
   }
   const dated = items.map((item, index) => {
-    // The printed label is written for people ("Today · 3h ago"), so reading it as a date parsed
+    // The printed label is written for people ("Today, 3h ago"), so reading it as a date parsed
     // to nothing and filed every piece saved today at the epoch — the newest saves were the ones
     // whose bodies were dropped. The publication time is what the order needs; the label is only
     // a fallback for a story that carries no timestamp.

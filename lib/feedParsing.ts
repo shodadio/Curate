@@ -14,7 +14,7 @@ export interface FeedParseContext {
   categories: string[];
   // The publication's own one-liner, used when the feed carries no usable blurb.
   fallbackDescription?: string;
-  // Pinned in tests so a year-less date and a "Today · 5m ago" line are reproducible.
+  // Pinned in tests so a year-less date and a "Today, 5m ago" line are reproducible.
   now?: Date;
 }
 
@@ -69,8 +69,8 @@ export function formatPublishDate(dateStr: string, now: Date = new Date()): stri
     const diffMins = Math.floor((now.getTime() - d.getTime()) / 60000);
     if (d.toDateString() === now.toDateString() && diffMins >= 0) {
       return diffMins < 60
-        ? `Today · ${Math.max(1, diffMins)}m ago`
-        : `Today · ${Math.floor(diffMins / 60)}h ago`;
+        ? `Today, ${Math.max(1, diffMins)}m ago`
+        : `Today, ${Math.floor(diffMins / 60)}h ago`;
     }
     return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
   } catch {

@@ -100,12 +100,12 @@ test('pruning drops old bodies and keeps the newest few for offline reading', ()
 });
 
 test('a piece saved today keeps its body however its date reads', () => {
-  // The server labels today's stories "Today · 1h ago", which names no date at all. Reading that
+  // The server labels today's stories "Today, 1h ago", which names no date at all. Reading that
   // label as one filed the newest saves at the epoch, so pruning dropped exactly the wrong pieces.
   const noon = Date.parse('2026-11-30T12:00:00Z');
   const items = [
-    { id: 'newest', fullText: 'a'.repeat(10), publishedAt: 'Today · 1h ago', publishedAtMs: noon - 60 * 60 * 1000 },
-    { id: 'this-morning', fullText: 'b'.repeat(10), publishedAt: 'Today · 9h ago', publishedAtMs: noon - 9 * 60 * 60 * 1000 },
+    { id: 'newest', fullText: 'a'.repeat(10), publishedAt: 'Today, 1h ago', publishedAtMs: noon - 60 * 60 * 1000 },
+    { id: 'this-morning', fullText: 'b'.repeat(10), publishedAt: 'Today, 9h ago', publishedAtMs: noon - 9 * 60 * 60 * 1000 },
     { id: 'yesterday', fullText: 'c'.repeat(10), publishedAt: 'Nov 29, 2026', publishedAtMs: Date.parse('2026-11-29T09:00:00Z') },
   ];
   const result = pruneArticleBodies(items, 2);

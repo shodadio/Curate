@@ -45,19 +45,19 @@ test('a card dateline follows the reader\'s calendar, not the server\'s', () => 
   const lateLastNight = new Date(2026, 10, 29, 23, 50).getTime();
   // The server built this card while its own clock still read the 29th and wrote "Today".
   assert.equal(
-    publishDateLabel({ publishedAtMs: lateLastNight, publishedAt: 'Today · 40m ago' }, justAfterMidnight),
+    publishDateLabel({ publishedAtMs: lateLastNight, publishedAt: 'Today, 40m ago' }, justAfterMidnight),
     'Nov 29, 2026',
     'the reader has already turned the page',
   );
   assert.equal(
     publishDateLabel({ publishedAtMs: new Date(2026, 10, 30, 0, 10).getTime() }, justAfterMidnight),
-    'Today · 20m ago',
+    'Today, 20m ago',
   );
 
   const afternoon = new Date(2026, 10, 30, 15, 0).getTime();
   assert.equal(
     publishDateLabel({ publishedAtMs: new Date(2026, 10, 30, 12, 0).getTime() }, afternoon),
-    'Today · 3h ago',
+    'Today, 3h ago',
   );
   assert.equal(
     publishDateLabel({ publishedAtMs: new Date(2026, 10, 30, 16, 0).getTime() }, afternoon),

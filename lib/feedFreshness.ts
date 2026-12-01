@@ -33,8 +33,8 @@ export function publishDateLabel(
   const diffMins = Math.floor((nowMs - published) / 60000);
   if (diffMins >= 0 && isPublishedToday(item, nowMs)) {
     return diffMins < 60
-      ? `Today · ${Math.max(1, diffMins)}m ago`
-      : `Today · ${Math.floor(diffMins / 60)}h ago`;
+      ? `Today, ${Math.max(1, diffMins)}m ago`
+      : `Today, ${Math.floor(diffMins / 60)}h ago`;
   }
   return new Date(published).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }

@@ -175,8 +175,8 @@ test('categories: trimmed, de-duplicated, shortened, and the folder when a feed 
 });
 
 test('a date is relative only while it is today, and carries the year otherwise', () => {
-  assert.equal(formatPublishDate('Mon, 30 Nov 2026 10:00:00 GMT', NOW), 'Today · 2h ago');
-  assert.equal(formatPublishDate('Mon, 30 Nov 2026 11:30:00 GMT', NOW), 'Today · 30m ago');
+  assert.equal(formatPublishDate('Mon, 30 Nov 2026 10:00:00 GMT', NOW), 'Today, 2h ago');
+  assert.equal(formatPublishDate('Mon, 30 Nov 2026 11:30:00 GMT', NOW), 'Today, 30m ago');
   assert.equal(formatPublishDate('Tue, 10 Nov 2026 08:00:00 GMT', NOW), 'Nov 10, 2026');
   assert.equal(formatPublishDate('', NOW), 'Recently');
 });
