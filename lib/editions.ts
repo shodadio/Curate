@@ -10,6 +10,7 @@ export interface EditionItem {
   title: string;
   source: string;
   folder?: string;
+  categories?: string[];
   summary?: string;
   url?: string;
   readTime?: string;
@@ -31,11 +32,17 @@ const text = (value: unknown): string => (typeof value === 'string' ? value : ''
 // A digest entry carries a lot the archive does not need: full text, link state, reading
 // markers. Picking the fields explicitly keeps a stray save from ballooning the stored file.
 export function editionItem(item: EditionItem): EditionItem {
+  // The labels travel with the entry, so an edition opened next week names its source by the
+  // same category the reader sees today. A feed with none keeps the entry's old shape.
+  const categories = Array.isArray(item.categories)
+    ? item.categories.filter(value => typeof value === 'string').slice(0, 6)
+    : [];
   return {
     id: text(item.id),
     title: text(item.title),
     source: text(item.source),
     folder: text(item.folder) || undefined,
+    ...(categories.length > 0 ? { categories } : {}),
     summary: text(item.summary),
     url: text(item.url) || undefined,
     readTime: text(item.readTime) || undefined,

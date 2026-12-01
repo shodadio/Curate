@@ -1,11 +1,14 @@
 // The weekly reading review, away from the screen that shows it: what the reader finished this
-// week, how long it took, and which folder took most of it. Pure, so a test can pin it.
+// week, how long it took, and which topic took most of it. Pure, so a test can pin it.
+
+import { sourceLabel } from './sourceLabels';
 
 export interface WeeklyReadingItem {
   id: string;
   title: string;
   source: string;
   folder: string;
+  categories?: string[];
   readTime: string;
   minutesSpent: number;
   completedAt: number;
@@ -30,10 +33,6 @@ export function readWeeklyHistory(raw: string | null): WeeklyReadingItem[] {
   }
 }
 
-// A folder the reader never named is shown under the app's default heading, everywhere.
-export const displayFolder = (folder?: string): string =>
-  (!folder || folder.trim().toLowerCase() === 'uncategorized') ? 'General' : folder;
-
 export interface WeekSummary {
   recent: WeeklyReadingItem[];
   totalMinutes: number;
@@ -45,10 +44,10 @@ export function summarizeWeek(history: WeeklyReadingItem[], now: number = Date.n
   const recent = history.filter(item => item.completedAt >= cutoff);
   const totalMinutes = recent.reduce((acc, item) => acc + (item.minutesSpent ?? 0), 0);
 
-  // The folder that took the most of this week's reading time.
+  // The topic that took the most of this week's reading time, named the way every screen names it.
   const counts: Record<string, number> = {};
   recent.forEach(item => {
-    const key = displayFolder(item.folder);
+    const key = sourceLabel(item.folder, item.categories);
     counts[key] = (counts[key] || 0) + (item.minutesSpent ?? 0);
   });
   const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);

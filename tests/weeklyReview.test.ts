@@ -51,6 +51,13 @@ test('the week names the folder that took the most time', () => {
   assert.equal(summary.topTopic, 'Economics');
 });
 
+test('the week names a story by its category, ahead of the folder it is filed in', () => {
+  const story: WeeklyReadingItem = { ...item('a', 10, NOW, 'General'), categories: ['General', 'AI and Technology'] };
+  const summary = summarizeWeek([story, item('b', 5, NOW, 'Economics')], NOW);
+
+  assert.equal(summary.topTopic, 'AI and Technology');
+});
+
 test('an empty folder is counted under General, and an empty week has no topic', () => {
   assert.equal(summarizeWeek([item('a', 5, NOW, ' Uncategorized ')], NOW).topTopic, 'General');
   assert.equal(summarizeWeek([], NOW).topTopic, '—');

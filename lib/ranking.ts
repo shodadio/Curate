@@ -2,6 +2,8 @@
 // the deterministic selector. No Express and no network calls, so every weight below is
 // directly testable.
 
+import { sourceLabel } from './sourceLabels';
+
 export interface SemanticVoteExample {
   id: string;
   vote: 'like' | 'dislike';
@@ -343,11 +345,14 @@ export const buildWhyLine = (
   nowMs: number = Date.now(),
 ): string => {
   const source = String(item.source || 'your feeds').trim();
-  const folder = String(item.folder || '').trim();
+  // The card names the source the way the reader's own list does: by the category they filed it
+  // under, and by its folder only when it carries none. A feed with no folder at all keeps the
+  // phrasing that does not mention one.
+  const label = String(item.folder || '').trim() ? sourceLabel(item.folder, item.categories) : '';
   const ageLabel = recencyPhrase(item, nowMs);
 
   if (context.liked) {
-    return `Selected for your reading interest in ${folder || source}.`;
+    return `Selected for your reading interest in ${label || source}.`;
   }
   if (context.interest) {
     return `Selected because you asked for more of ${context.interest}.`;
@@ -359,12 +364,12 @@ export const buildWhyLine = (
     return 'Shares the shape of articles you liked lately.';
   }
 
-  const variants = folder
+  const variants = label
     ? [
-        `New ${ageLabel || 'recently'} from ${source} · ${folder}.`,
-        `${folder} from ${source}, not yet on your shelf.`,
-        `From ${source}, filed under ${folder} — new to you.`,
-        `${source} on ${folder} — a fresh corner of your library.`,
+        `New ${ageLabel || 'recently'} from ${source} · ${label}.`,
+        `${label} from ${source}, not yet on your shelf.`,
+        `From ${source}, filed under ${label} — new to you.`,
+        `${source} on ${label} — a fresh corner of your library.`,
       ]
     : [
         `New ${ageLabel || 'recently'} from ${source}.`,
@@ -656,6 +661,17 @@ export function buildDeterministicDigest(rankedItems: any[], options: DigestSele
     if (leadingFolder) familiarFolders.add(leadingFolder);
   }
 
+  // The candidates carry both the folder and the categories, so the stretch line can name a
+  // reading habit the way every screen names a source, rather than by the shelf it is filed on.
+  const labelForFolder = new Map<string, string>();
+  rankedItems.forEach(item => {
+    const key = String(item.folder || '');
+    if (key && !labelForFolder.has(key)) labelForFolder.set(key, sourceLabel(item.folder, item.categories));
+  });
+  const usualTopic = familiarFolders.size > 0
+    ? labelForFolder.get([...familiarFolders][0]) || [...familiarFolders][0]
+    : '';
+
   const stretchTarget = stretchTargetFor(options.serendipityDial, options.itemCount);
   const stretchItems: any[] = [];
   if (stretchTarget > 0) {
@@ -676,7 +692,7 @@ export function buildDeterministicDigest(rankedItems: any[], options: DigestSele
       stretchItems.push({
         ...item,
         isOutOfBubble: true,
-        why: `Deliberate stretch: outside your usual ${familiarFolders.size > 0 ? [...familiarFolders][0] : (folder || 'reading')} routine.`
+        why: `Deliberate stretch: outside your usual ${usualTopic || folder || 'reading'} routine.`
       });
     }
   }

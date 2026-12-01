@@ -477,6 +477,18 @@ test('buildWhyLine leads with the reason that actually applied', () => {
   assert.match(buildWhyLine(item, 0, { liked: false, semanticScore: 0 }, NOW), /today from Stratechery · Strategy/);
 });
 
+test('buildWhyLine names a feed by its category, not the folder it is filed in', () => {
+  const item = {
+    source: 'Claude’s Notebook',
+    folder: 'General',
+    categories: ['General', 'AI and Technology'],
+    publishedAtMs: NOW,
+  };
+  const line = buildWhyLine(item, 0, { liked: false, semanticScore: 0 }, NOW);
+  assert.match(line, /AI and Technology\.$/);
+  assert.doesNotMatch(line, /General/);
+});
+
 test('the close-match band is reserved for the strongest cards', () => {
   const item = { source: 'Stratechery', folder: 'Strategy' };
 
@@ -635,8 +647,8 @@ test('stretchTargetFor scales with the serendipity dial', () => {
 
 test('buildDeterministicDigest puts a deliberate stretch on unfamiliar ground', () => {
   const ranked = [
-    { id: 'fav1', source: 'Favourite', folder: 'Tech', publishedAtMs: NOW },
-    { id: 'fav2', source: 'Favourite', folder: 'Tech', publishedAtMs: NOW },
+    { id: 'fav1', source: 'Favourite', folder: 'Tech', categories: ['Tech', 'Software & AI'], publishedAtMs: NOW },
+    { id: 'fav2', source: 'Favourite', folder: 'Tech', categories: ['Tech', 'Software & AI'], publishedAtMs: NOW },
     { id: 'other1', source: 'Elsewhere', folder: 'History', publishedAtMs: NOW },
     { id: 'other2', source: 'Elsewhere', folder: 'History', publishedAtMs: NOW },
   ];
@@ -652,7 +664,8 @@ test('buildDeterministicDigest puts a deliberate stretch on unfamiliar ground', 
   assert.equal(stretch.length, 2);
   for (const item of stretch) {
     assert.equal(item.folder, 'History');
-    assert.match(item.why, /^Deliberate stretch: outside your usual Tech routine\.$/);
+    // The shelf is Tech; the source goes by its category, so the sentence says that instead.
+    assert.match(item.why, /^Deliberate stretch: outside your usual Software & AI routine\.$/);
   }
   assert.equal(digest[digest.length - 1].isOutOfBubble, true, 'stretch picks close the edition');
 });

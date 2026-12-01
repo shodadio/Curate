@@ -1,5 +1,4 @@
-import { normalizeCategoryLabels } from './sourceLabels';
-import { displayFolder } from './weeklyReview';
+import { displayFolder, normalizeCategoryLabels, sourceLabel } from './sourceLabels';
 
 // A subscription row as the Sources screen reads it. The screen passes its own rows, so this
 // stays structural rather than depending on the app's type module.
@@ -12,22 +11,12 @@ export interface PlacedSource {
   status?: string;
 }
 
-// The heading a row is listed under: a category the reader entered, and otherwise the folder.
-// A category that only repeats the folder is the one a new source was seeded with, so it says
-// nothing the folder does not already say and the next category gets the heading instead. When
-// every category is such a copy, the folder heads the row in its own casing, so "tech" and
-// "Tech" cannot split one shelf into two sections.
-export function sourceSection(source: PlacedSource): string {
-  const folder = displayFolder(source.folder);
-  const folderKey = folder.toLowerCase();
-  const labels = normalizeCategoryLabels(source.categories, source.folder);
-  return labels.find(label => label.toLowerCase() !== folderKey) || folder;
-}
-
-// Every row under its section, for the heading that counts them.
+// Every row under the name it goes by — its own category, or its folder when it has none — for
+// the heading that counts them. The rule itself lives with the labels, so a row, a card and a
+// heading all name a source the same way.
 export function groupSourcesBySection<T extends PlacedSource>(sources: T[]): Record<string, T[]> {
   return sources.reduce((sections, source) => {
-    const section = sourceSection(source);
+    const section = sourceLabel(source.folder, source.categories);
     (sections[section] ||= []).push(source);
     return sections;
   }, {} as Record<string, T[]>);

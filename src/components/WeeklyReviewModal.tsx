@@ -6,12 +6,14 @@ import {
 } from 'lucide-react';
 import { CuratorMark } from './CuratorLogo';
 import { focusableWithin, trapTabKey } from '../overlayFocus';
+import { sourceLabel } from '../../lib/sourceLabels';
 
 export interface WeeklyReadingItem {
   id: string;
   title: string;
   source: string;
   folder: string;
+  categories?: string[];
   readTime: string;
   minutesSpent: number;
   completedAt: number; // timestamp
@@ -64,9 +66,6 @@ export function WeeklyReviewModal({
 
   if (!isOpen) return null;
 
-  const displayFolder = (folder?: string) =>
-    (!folder || folder.trim().toLowerCase() === 'uncategorized') ? 'General' : folder;
-
   // Every statistic below is derived from recorded reading — no placeholders, smoothing or defaults
   const dayMs = 24 * 60 * 60 * 1000;
   const todayStart = new Date();
@@ -94,7 +93,7 @@ export function WeeklyReviewModal({
   // Topic breakdown
   const topicMap = new Map<string, { minutes: number; count: number }>();
   recentItems.forEach(it => {
-    const topic = displayFolder(it.folder);
+    const topic = sourceLabel(it.folder, it.categories);
     const curr = topicMap.get(topic) || { minutes: 0, count: 0 };
     topicMap.set(topic, {
       minutes: curr.minutes + (it.minutesSpent ?? 0),
@@ -113,7 +112,7 @@ export function WeeklyReviewModal({
 
   const topTopic = sortedTopics[0]?.topic;
   const stretchCount = topTopic
-    ? recentItems.filter(it => displayFolder(it.folder) !== topTopic).length
+    ? recentItems.filter(it => sourceLabel(it.folder, it.categories) !== topTopic).length
     : 0;
 
   // Minutes per real calendar day over the last 7 days, labelled with each day's actual weekday
@@ -412,7 +411,7 @@ export function WeeklyReviewModal({
                     </h4>
                     <div className="flex items-center gap-2 text-[#6f675c] text-xs mt-0.5">
                       <span className="publication-title">{item.source}</span>
-                      <span>, {displayFolder(item.folder)}</span>
+                      <span>, {sourceLabel(item.folder, item.categories)}</span>
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">

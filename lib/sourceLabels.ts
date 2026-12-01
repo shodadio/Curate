@@ -19,3 +19,17 @@ export const normalizeCategoryLabels = (raw: unknown, fallback?: string): string
   }
   return result;
 };
+
+// A folder the reader never named is shown under the app's default heading, everywhere.
+export const displayFolder = (folder?: string): string =>
+  (!folder || folder.trim().toLowerCase() === 'uncategorized') ? 'General' : folder;
+
+// The one name a source goes by wherever the app shows it: a category the reader entered, and
+// its folder when it has none. A category that only repeats the folder is the copy a new source
+// is seeded with, so it gives way to the next one and, failing that, to the folder itself.
+export const sourceLabel = (folder?: string, categories?: unknown): string => {
+  const name = displayFolder(folder);
+  const folderKey = name.toLowerCase();
+  const labels = normalizeCategoryLabels(categories, folder);
+  return labels.find(label => label.toLowerCase() !== folderKey) || name;
+};

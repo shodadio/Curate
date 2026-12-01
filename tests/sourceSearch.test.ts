@@ -5,7 +5,6 @@ import {
   filterFailedSources,
   filterSourcesBySection,
   groupSourcesBySection,
-  sourceSection,
 } from '../lib/sourceSearch.ts';
 
 const rows = [
@@ -14,28 +13,11 @@ const rows = [
   { id: 'c', title: 'Dead Site', feedUrl: 'https://dead.example/feed', folder: 'Tech', categories: ['Tech'], status: 'failing' },
 ];
 
-test('a category the reader entered heads the section, ahead of the folder', () => {
+test('every row is grouped under the name it goes by, for the heading that counts them', () => {
   const grouped = groupSourcesBySection(rows);
   assert.deepEqual(Object.keys(grouped).sort(), ['Business', 'Design', 'Tech']);
   assert.deepEqual(grouped.Business.map(row => row.id), ['a']);
   assert.deepEqual(grouped.Tech.map(row => row.id), ['c']);
-});
-
-// A source starts life with its folder as its first category. That copy is not a description,
-// so the folder keeps the heading until the reader enters a category of their own.
-const sectionOf = (folder: string, categories?: string[]) =>
-  sourceSection({ id: 'x', title: 'Feed', feedUrl: 'https://x.example', folder, categories });
-
-test('the folder heads a source with no category of its own', () => {
-  assert.equal(sectionOf('Economics'), 'Economics');
-  assert.equal(sectionOf('Economics', []), 'Economics');
-  assert.equal(sectionOf('Economics', [' economics ']), 'Economics');
-  assert.equal(sectionOf(''), 'General');
-  assert.equal(sectionOf('Uncategorized', ['Uncategorized']), 'General');
-});
-
-test('a category the reader entered outranks the copy of the folder it was seeded with', () => {
-  assert.equal(sectionOf('General', ['General', 'AI and Technology']), 'AI and Technology');
 });
 
 test('a failing feed is listed with the failures, not its old section', () => {

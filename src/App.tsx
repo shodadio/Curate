@@ -13,7 +13,7 @@ import { createPortal } from 'react-dom';
 import { focusableWithin, trapTabKey } from './overlayFocus';
 import { CuratorMark } from './components/CuratorLogo';
 import { WeeklyReviewModal, WeeklyReadingItem } from './components/WeeklyReviewModal';
-import { displayFolder as displayFolderName, readWeeklyHistory, summarizeWeek } from '../lib/weeklyReview';
+import { readWeeklyHistory, summarizeWeek } from '../lib/weeklyReview';
 import { InterestsEditor } from './components/InterestsEditor';
 import { ProviderTestButton } from './components/ProviderTestButton';
 import { ModelField } from './components/ModelField';
@@ -27,7 +27,7 @@ import type { DigestItem, DiscoveredSource, ReadingSignals, SemanticFeedbackItem
 import { LIST_PAGE_SIZE } from './paging';
 import { snapToDose } from '../lib/digestDose';
 import { DoseRow } from './components/DoseRow';
-import { normalizeCategoryLabels } from '../lib/sourceLabels';
+import { displayFolder, normalizeCategoryLabels, sourceLabel } from '../lib/sourceLabels';
 import { SettingsSection } from './components/SettingsSection';
 import { SourceDescription } from './components/SourceDescription';
 import { SourceFeedLink } from './components/SourceFeedLink';
@@ -605,7 +605,6 @@ export default function App() {
   // The week's reading is computed away from the screen, in lib/weeklyReview.ts.
   const { recent: weeklyRecent, totalMinutes: totalWeeklyMinutes, topTopic: topWeeklyTopic } =
     summarizeWeek(weeklyHistory);
-  const displayFolder = displayFolderName;
   // Feed writers type their excerpts in Markdown, so a standfirst can arrive as
   // "[Headline](https://…)" or "**growth**". The words are what the reader wants, on every
   // page that shows one, so it is cleaned the same way a source blurb is.
@@ -2954,6 +2953,7 @@ export default function App() {
           title: finishedArticle.title,
           source: finishedArticle.source,
           folder: finishedArticle.folder,
+          categories: finishedArticle.categories,
           readTime: finishedArticle.readTime,
           minutesSpent: minutes,
           completedAt: Date.now(),
@@ -4407,6 +4407,7 @@ export default function App() {
                     title: selectedArticle.title,
                     source: selectedArticle.source,
                     folder: selectedArticle.folder,
+                    categories: selectedArticle.categories,
                     readTime: selectedArticle.readTime,
                     minutesSpent: minutes,
                     completedAt: Date.now(),
@@ -4633,7 +4634,10 @@ export default function App() {
                     )}
                   </div>
                   <div className="reader-dim mt-1 text-[0.75rem] font-medium">
-                    {displayFolder(selectedArticle.folder)}
+                    {sourceLabel(
+                      readerSource?.folder ?? selectedArticle.folder,
+                      readerSource?.categories ?? selectedArticle.categories,
+                    )}
                   </div>
                 </div>
               </div>
@@ -6298,7 +6302,7 @@ export default function App() {
                 {currentCalibrationItem ? (
                   <div className="p-4 rounded-2xl bg-[#e9e1cf] border border-[#ddd2bc] space-y-2">
                     <div className="text-xs text-[#6f675c]">
-                      <span className="publication-title">{currentCalibrationItem.source}</span>, {currentCalibrationItem.folder}
+                      <span className="publication-title">{currentCalibrationItem.source}</span>, {sourceLabel(currentCalibrationItem.folder, currentCalibrationItem.categories)}
                     </div>
                     <h4 className="text-sm font-semibold text-[#1c1a17] leading-snug">
                       {headline(currentCalibrationItem)}
