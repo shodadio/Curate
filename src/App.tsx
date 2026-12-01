@@ -5623,6 +5623,10 @@ export default function App() {
                             <p className="mt-1 truncate text-xs leading-relaxed text-[#6f675c]">{standfirst(item)}</p>
                             <p className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[11px] text-[#6f675c]">
                               <span className="publication-title">{item.source}</span>
+                              {/* The index is a list of one-line rows, so its label joins the
+                                  metadata rather than taking a line of its own; the separator
+                                  keeps it from reading as part of the date that follows. */}
+                              <span className="whitespace-nowrap">· {savedItemLabel(item, savedSourceLabels)}</span>
                               {[decodeEntities(publishDateLabel(item)), decodeEntities(item.readTime || '')].filter(Boolean).length > 0 && (
                                 <span>{[decodeEntities(publishDateLabel(item)), decodeEntities(item.readTime || '')].filter(Boolean).join(', ')}</span>
                               )}
