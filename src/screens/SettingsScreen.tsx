@@ -221,14 +221,13 @@ export function SettingsScreen({
 <div className="-mt-6 sm:-mt-8 no-sideways paper-panels flex flex-col gap-4 animate-fade-in">
   <div className="flex items-start justify-between gap-3 paper-rule-bottom pb-4">
     <div>
-      <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#6f675c]">Your reading space</p>
-      <h2 className="mt-1 font-serif text-[1.6rem] font-semibold leading-tight text-[#1c1a17]">Settings</h2>
-      <p className="mt-1 text-[11px] uppercase tracking-[0.14em] text-[#6f675c]">Preferences &amp; library</p>
+      <h2 className="font-serif text-[1.6rem] font-semibold leading-tight text-[#1c1a17]">Settings</h2>
+      <p className="mt-1 text-[12px] text-[#6f675c]">Preferences &amp; library</p>
     </div>
     <button
       type="button"
       onClick={() => setActiveTab(lastTabBeforeSettingsRef.current)}
-      className="inline-flex min-h-11 shrink-0 items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#3f3a33] transition hover:text-[#1c1a17]"
+      className="inline-flex min-h-11 shrink-0 items-center gap-1.5 text-[12px] font-medium text-[#3f3a33] transition hover:text-[#1c1a17]"
     >
       <ArrowLeft className="w-3.5 h-3.5" />
       <span>Back to {tabLabels[lastTabBeforeSettingsRef.current]}</span>
@@ -239,7 +238,7 @@ export function SettingsScreen({
   <SettingsSection
     icon={<Sliders className="w-4 h-4" />}
     title="Today’s edition"
-    meta={`${currentDose.label} · ${itemCount} stories`}
+    meta={`${currentDose.label}, ${itemCount} stories`}
   >
     <p className="text-xs leading-relaxed text-[#6f675c]">
       Choose the size and focus of the edition Curator builds for you.
@@ -259,7 +258,7 @@ export function SettingsScreen({
   <SettingsSection
     icon={<BarChart3 className="w-4 h-4" />}
     title="Weekly retrospective"
-    meta={`${totalWeeklyMinutes}m · ${weeklyRecent.length} ${weeklyRecent.length === 1 ? 'article' : 'articles'}`}
+    meta={`${totalWeeklyMinutes}m, ${weeklyRecent.length} ${weeklyRecent.length === 1 ? 'article' : 'articles'}`}
   >
     <div className="flex flex-wrap items-center justify-between gap-3">
       <span className="text-xs text-[#6f675c]">Past 7 days</span>
@@ -418,7 +417,7 @@ export function SettingsScreen({
 
     {/* Digest writing: the provider that writes the digest copy */}
     <div className="space-y-3 rounded-2xl border border-[#d3c7ae] bg-[#e9e1cf] p-4">
-      <h4 className="text-xs font-semibold uppercase tracking-wide text-[#6f675c]">Digest writing</h4>
+      <h4 className="text-[12px] font-semibold text-[#6f675c]">Digest writing</h4>
 
       {(() => {
         const chatKey = customApiKey.trim();
@@ -547,7 +546,7 @@ export function SettingsScreen({
 
     {/* Deeper matching: optional embeddings that sharpen ranking, configured apart */}
     <div className="space-y-3 rounded-2xl border border-[#d3c7ae] bg-[#e9e1cf] p-4">
-      <h4 className="text-xs font-semibold uppercase tracking-wide text-[#6f675c]">Deeper matching</h4>
+      <h4 className="text-[12px] font-semibold text-[#6f675c]">Deeper matching</h4>
 
       <div>
         <label htmlFor="topic-matching-service" className="block text-xs font-medium text-[#3f3a33] mb-1.5">Service</label>
@@ -692,7 +691,6 @@ export function SettingsScreen({
     </div>
   </details>
 
-  <p className="px-1 pt-1 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#6f675c]">Everyday reading</p>
   {/* Browser-local semantic reading profile */}
   <SettingsSection
     icon={<Sliders className="w-4 h-4" />}
@@ -727,7 +725,7 @@ export function SettingsScreen({
 
     <div className="flex flex-wrap items-center justify-between gap-3">
       <p className="text-xs text-[#6f675c]">
-        {semanticFeedback.filter(item => item.vote === 'like').length} liked · {semanticFeedback.filter(item => item.vote === 'dislike').length} disliked
+        {semanticFeedback.filter(item => item.vote === 'like').length} liked, {semanticFeedback.filter(item => item.vote === 'dislike').length} disliked
       </p>
       {(semanticFeedback.length > 0 || signals.moreIds.length > 0 || signals.lessIds.length > 0) && (
         <button
@@ -773,14 +771,14 @@ export function SettingsScreen({
           ? 'Built-in topic matching is active'
           : semanticServiceReady
             ? `Built-in matching + ${embeddingProvider === 'gemini' ? 'Google Gemini' : 'external'} topic matching`
-            : 'Built-in matching · add a service key for richer matching'}
+            : 'Built-in matching — add a service key for richer matching'}
       </div>
       {semanticSummary && (
         <p className="text-xs text-[#6f675c] mt-2">
-          Last digest · {semanticSummary.feedbackExamples} vote example{semanticSummary.feedbackExamples === 1 ? '' : 's'} ·{' '}
+          Last digest, {semanticSummary.feedbackExamples} vote example{semanticSummary.feedbackExamples === 1 ? '' : 's'},{' '}
           {semanticSummary.providerVectors > 0
             ? `${semanticSummary.providerVectors} AI-matched stories`
-            : 'built-in matching only'} ·{' '}
+            : 'built-in matching only'},{' '}
           {semanticSummary.deprioritized} down-ranked
         </p>
       )}
@@ -799,7 +797,7 @@ export function SettingsScreen({
     icon={<Tags className="w-4 h-4" />}
     title="Interests"
     meta={interests.more.length || interests.less.length
-      ? `${interests.more.length} more · ${interests.less.length} less`
+      ? `${interests.more.length} more, ${interests.less.length} less`
       : 'None yet'}
   >
     <InterestsEditor
@@ -867,7 +865,7 @@ export function SettingsScreen({
     {/* A copy the reader does not have to remember to make: one file they choose,
         rewritten in place whenever settings or the library change. */}
     <div className="mt-5 space-y-2 paper-rule pt-4">
-      <h4 className="text-xs font-semibold uppercase tracking-wide text-[#6f675c]">Automatic backup</h4>
+      <h4 className="text-[12px] font-semibold text-[#6f675c]">Automatic backup</h4>
       {!autoBackup.state.supported ? (
         <p className="text-xs leading-relaxed text-[#6f675c]">
           This browser cannot choose a backup folder, so Export a copy saves it the usual way.
@@ -942,7 +940,7 @@ export function SettingsScreen({
 
     {/* What the browser is holding, and the largest part of it that can be dropped. */}
     <div className="mt-5 space-y-3 paper-rule pt-4">
-      <h4 className="text-xs font-semibold uppercase tracking-wide text-[#6f675c]">Storage</h4>
+      <h4 className="text-[12px] font-semibold text-[#6f675c]">Storage</h4>
       {storageReport && storageReport.entries.length > 0 ? (
         <ul className="space-y-1">
           {storageReport.entries.slice(0, 5).map(entry => (

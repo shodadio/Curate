@@ -142,13 +142,10 @@ export function FeedsScreen({
         {/* Stream Header */}
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
           <div className="min-w-0">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#6f675c]">
-              {selectedFeedSource && selectedFeedSource !== 'all' ? 'Feed stream' : 'Chronological stream'}
-            </p>
-            <h2 className="mt-1 min-w-0 break-words font-serif text-[1.6rem] font-semibold leading-tight text-[#1c1a17]">
+            <h2 className="min-w-0 break-words font-serif text-[1.6rem] font-semibold leading-tight text-[#1c1a17]">
               {selectedFeedSource && selectedFeedSource !== 'all' ? selectedFeedSource : 'All feeds'}
             </h2>
-            <p className="mt-1 text-[11px] uppercase tracking-[0.14em] text-[#6f675c]">
+            <p className="mt-1 text-[12px] text-[#6f675c]">
               {view.summary}
             </p>
           </div>
@@ -275,13 +272,13 @@ export function FeedsScreen({
                 className="w-full min-h-11 rounded-xl border border-[#ddd2bc] px-3 text-xs font-medium text-[#3f3a33] transition hover:border-[#1c1a17] hover:text-[#1c1a17]"
               >
                 Show {view.nextPageSize} more entries
-                <span className="text-[#6f675c]"> · {view.remaining} left</span>
+                <span className="text-[#6f675c]">, {view.remaining} left</span>
               </button>
             )}
             {view.footer && (
               <footer className="pt-2">
                 <div aria-hidden="true" className="h-px w-full bg-[#1c1a17]/15" />
-                <p className="pt-3 text-center text-[10px] font-semibold uppercase tracking-[0.24em] text-[#6f675c]">
+                <p className="pt-3 text-center text-[11px] text-[#6f675c]">
                   {view.footer}
                 </p>
               </footer>

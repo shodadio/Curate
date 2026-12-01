@@ -32,9 +32,8 @@ export function SavedScreen({
     <div className="-mt-6 sm:-mt-8 space-y-6 animate-fade-in">
       <div className="paper-rule-bottom pb-4 flex items-start justify-between gap-3">
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#6f675c]">Re-reading queue</p>
-          <h2 className="mt-1 font-serif text-[1.6rem] font-semibold leading-tight text-[#1c1a17]">Saved</h2>
-          <p className="mt-1 text-[11px] uppercase tracking-[0.14em] text-[#6f675c]">{items.length} {items.length === 1 ? 'story' : 'stories'} kept</p>
+          <h2 className="font-serif text-[1.6rem] font-semibold leading-tight text-[#1c1a17]">Saved</h2>
+          <p className="mt-1 text-[12px] text-[#6f675c]">{items.length} {items.length === 1 ? 'story' : 'stories'} kept</p>
         </div>
         {/* A piece saved before the cleaner kept links reads without its citations until it
             is refetched. This does that in one pass, for the pieces you never reopen, and
@@ -101,13 +100,13 @@ export function SavedScreen({
       )}
 
       {items.length === 0 ? (
-        <div className="space-y-2 paper-rule py-16 text-center">
+        <div className="space-y-2 py-16 text-center">
           <Bookmark className="w-8 h-8 mx-auto text-[#b9ad97] mb-2" />
           <p className="font-serif text-lg font-semibold text-[#1c1a17]">No saved stories yet</p>
           <p className="text-xs leading-relaxed text-[#6f675c]">Tap the bookmark icon on any digest item to save it here.</p>
         </div>
       ) : visibleItems.length === 0 ? (
-        <div className="space-y-2 paper-rule py-14 text-center">
+        <div className="space-y-2 py-14 text-center">
           <Search className="w-7 h-7 mx-auto text-[#b9ad97] mb-1" />
           <p className="font-serif text-lg font-semibold text-[#1c1a17]">No saved stories match “{query.trim()}”.</p>
           <button
@@ -124,8 +123,8 @@ export function SavedScreen({
           {visibleItems.length > 0 && (
             <footer className="pt-2">
               <div aria-hidden="true" className="h-px w-full bg-[#1c1a17]/15" />
-              <p className="pt-3 text-center text-[10px] font-semibold uppercase tracking-[0.24em] text-[#6f675c]">
-                End of your saved queue · {visibleItems.length} {visibleItems.length === 1 ? 'story' : 'stories'}
+              <p className="pt-3 text-center text-[11px] text-[#6f675c]">
+                End of your saved queue, {visibleItems.length} {visibleItems.length === 1 ? 'story' : 'stories'}
               </p>
             </footer>
           )}

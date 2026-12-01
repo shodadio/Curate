@@ -206,7 +206,7 @@ export function WeeklyReviewModal({
             <div>
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="whitespace-nowrap font-serif text-sm tracking-[0.08em] font-semibold text-[#8a5a24]">THE CURATOR</span>
-                <span className="whitespace-nowrap text-xs uppercase font-mono tracking-wider px-2 py-0.5 rounded-full bg-transparent text-[#3f3a33] border border-[#c9bc9f]">
+                <span className="whitespace-nowrap text-[11px] font-medium px-2 py-0.5 rounded-full bg-transparent text-[#3f3a33] border border-[#c9bc9f]">
                   Weekly Review
                 </span>
               </div>
@@ -383,7 +383,7 @@ export function WeeklyReviewModal({
                 >
                   <span className="w-1.5 h-1.5 rounded-full bg-[#1c1a17]" />
                   <span className="publication-title">{s.source}</span>
-                  <span className="text-[#6f675c] font-mono text-xs">· {s.minutes}m</span>
+                  <span className="text-[#6f675c] font-mono text-xs">{s.minutes} min</span>
                 </div>
               ))}
             </div>
@@ -412,8 +412,7 @@ export function WeeklyReviewModal({
                     </h4>
                     <div className="flex items-center gap-2 text-[#6f675c] text-xs mt-0.5">
                       <span className="publication-title">{item.source}</span>
-                      <span>·</span>
-                      <span>{displayFolder(item.folder)}</span>
+                      <span>, {displayFolder(item.folder)}</span>
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">

@@ -187,7 +187,7 @@ export function ReadAloudSettings({
           <label className="block text-xs font-medium text-[#3f3a33] mb-1.5">Voice</label>
           <select value={deviceVoiceUri} onChange={event => onDeviceVoiceChange(event.target.value)} className={SELECT_CLASS}>
             <option value={SPEECH_VOICE_JAMIE_DEFAULT}>
-              Jamie (Premium){jamieVoice?.lang ? ` · ${jamieVoice.lang}` : ''} — default
+              Jamie (Premium){jamieVoice?.lang ? `, ${jamieVoice.lang}` : ''} — default
             </option>
             <option value={SPEECH_VOICE_AUTO}>
               {automaticVoice ? `Automatic — ${automaticVoice.name}` : 'Automatic — your device voice'}
@@ -196,7 +196,7 @@ export function ReadAloudSettings({
               .filter(voice => voice.voiceURI !== jamieVoice?.voiceURI)
               .map(voice => (
                 <option key={voice.voiceURI} value={voice.voiceURI}>
-                  {voice.name} · {voice.lang}
+                  {voice.name}, {voice.lang}
                 </option>
               ))}
           </select>
@@ -224,7 +224,7 @@ export function ReadAloudSettings({
             <select value={piperVoiceId} onChange={event => onPiperVoiceChange(event.target.value)} className={SELECT_CLASS}>
               {PIPER_VOICES.map(voice => (
                 <option key={voice.id} value={voice.id}>
-                  {voice.label} — {voice.accent} · {voice.sizeMb} MB
+                  {voice.label} — {voice.accent}, {voice.sizeMb} MB
                 </option>
               ))}
             </select>

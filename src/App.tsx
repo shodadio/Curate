@@ -2664,15 +2664,12 @@ export default function App() {
     return item.source.toLowerCase().includes(author.toLowerCase()) ? '' : `By ${author}`;
   };
 
-  // A byline wraps like typeset copy: the dot stays with the word before it, so a narrow screen
-  // never opens a line with a stray "·". The read time drops out below the small breakpoint.
-  const bylineLineFor = (item: { author?: string; source: string; publishedAt?: string; publishedAtMs?: number; readTime?: string }) => {
-    // "Today · 12h ago" is one chunk: it moves to the next line whole rather than splitting "12h"
-    // from "ago". The author's name is still free to wrap.
-    const published = decodeEntities(publishDateLabel(item)).replace(/ /g, '\u00A0');
-    const lead = [bylineFor(item), published].filter(Boolean).join('\u00A0· ');
-    return { lead, readTime: decodeEntities(item.readTime || '') };
-  };
+  // The byline carries the author and the read time only: the publication heads the card and the
+  // date sits opposite it, so a third chained label would repeat what is already there.
+  const bylineLineFor = (item: { author?: string; source: string; readTime?: string }) => ({
+    author: bylineFor(item),
+    readTime: decodeEntities(item.readTime || ''),
+  });
 
   const getShortSourceTitle = (title: string): string => {
     if (!title) return '';
@@ -3450,23 +3447,25 @@ export default function App() {
           </div>
         )}
 
-        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[10px] font-semibold uppercase">
-          <span className={`tracking-[0.22em] ${item.isOutOfBubble ? 'text-[#8a5a24]' : 'text-[#6f675c]'}`}>
-            {item.isOutOfBubble ? 'Outside your bubble' : displayFolder(item.folder)}
-          </span>
-          <span aria-hidden="true" className="text-[#b9ad97]">·</span>
-          <span className="publication-title flex items-center gap-1.5 tracking-[0.16em]">
-            {sourceIcon && (
-              <img
-                src={sourceIcon}
-                alt=""
-                loading="lazy"
-                className="h-4 w-4 shrink-0 rounded-[2px] object-cover"
-                onError={(e) => { (e.currentTarget as HTMLElement).style.display = 'none'; }}
-              />
+        <div className="flex items-baseline justify-between gap-3 text-[11px]">
+          <span className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1">
+            <span className="publication-title flex items-center gap-1.5">
+              {sourceIcon && (
+                <img
+                  src={sourceIcon}
+                  alt=""
+                  loading="lazy"
+                  className="h-4 w-4 shrink-0 rounded-[2px] object-cover"
+                  onError={(e) => { (e.currentTarget as HTMLElement).style.display = 'none'; }}
+                />
+              )}
+              {item.source}
+            </span>
+            {item.isOutOfBubble && (
+              <span className="font-semibold text-[#8a5a24]">Outside your bubble</span>
             )}
-            {item.source}
           </span>
+          <span className="shrink-0 text-[#6f675c]">{decodeEntities(publishDateLabel(item))}</span>
         </div>
 
         <h3 className="mt-2 font-serif text-[1.4rem] font-semibold leading-[1.15] text-[#1c1a17] transition-colors group-hover:underline group-hover:underline-offset-4 sm:text-[1.55rem]">
@@ -3475,10 +3474,10 @@ export default function App() {
 
         <p className="mt-2 line-clamp-2 text-[0.95rem] leading-[1.55] text-[#6f675c]">{standfirst(item)}</p>
 
-        <p className="mt-3 text-[11px] uppercase tracking-[0.14em] text-[#6f675c]">
-          {byline.lead}
-          {byline.readTime && <span className="hidden sm:inline"> · {byline.readTime}</span>}
-          {status ? `\u00A0· ${status}` : ''}
+        <p className="mt-3 text-[12px] text-[#6f675c]">
+          {byline.author}
+          {byline.readTime && <span className="hidden sm:inline">{byline.author ? ', ' : ''}{byline.readTime}</span>}
+          {status ? `, ${status}` : ''}
         </p>
 
         <div className="mt-2 flex flex-nowrap items-center gap-x-2 border-t border-[#ddd2bc] pt-2 sm:gap-x-4">
@@ -4124,8 +4123,7 @@ export default function App() {
   // The dateline belongs to the edition, not to the moment it is read: an edition left open
   // overnight must not be dated this morning.
   const mastheadDateline = new Date(digestCuratedAt > 0 ? digestCuratedAt : Date.now())
-    .toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' })
-    .toUpperCase();
+    .toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
   // The folio at the end lists the mornings this browser kept — never the edition being read,
   // which is the page itself.
   const earlierEditions = editions.filter(edition =>
@@ -4229,7 +4227,7 @@ export default function App() {
     : mutedDigestStories;
   const leadActions = getCardActions(leadStory?.id || '');
   const leadStatus = leadActions.isReadThrough ? 'Read through' : leadActions.isClicked ? leadActions.openedLabel : '';
-  const leadByline = leadStory ? bylineLineFor(leadStory) : { lead: '', readTime: '' };
+  const leadByline = leadStory ? bylineLineFor(leadStory) : { author: '', readTime: '' };
   const leadSaved = Boolean(leadStory && savedIds.includes(leadStory.id));
   const leadOpening = leadStory
     ? distinctLeadOpening(leadStory.summary || '', openingParagraph(leadStory.fullText || ''))
@@ -4316,6 +4314,27 @@ export default function App() {
     const at = queue.findIndex(chunk => chunk.paragraphIndex >= fromParagraph);
     startSpeech(article, at === -1 ? 0 : at);
   };
+
+  // Above md the four sections sit in the masthead, so the dock no longer covers the column.
+  const desktopNav = (
+    <nav aria-label="Sections" className="hidden shrink-0 items-center gap-2 md:flex">
+      {(['today', 'feeds', 'saved', 'sources'] as const).map(id => (
+        <button
+          key={id}
+          type="button"
+          onClick={() => setActiveTab(id)}
+          aria-current={activeTab === id ? 'page' : undefined}
+          className={`inline-flex min-h-11 items-center px-2 text-[12px] transition ${
+            activeTab === id
+              ? 'font-semibold text-[#1c1a17] underline decoration-2 underline-offset-4'
+              : 'font-medium text-[#6f675c] hover:text-[#1c1a17]'
+          }`}
+        >
+          {TAB_LABELS[id]}
+        </button>
+      ))}
+    </nav>
+  );
 
   return (
     <div className="min-h-screen bg-[#f6f1e7] text-[#1c1a17] flex flex-col font-sans selection:bg-[#1c1a17]/15 selection:text-[#1c1a17] w-full max-w-full overflow-x-clip">
@@ -4500,7 +4519,7 @@ export default function App() {
                     aria-label="Reading appearance"
                     className="reader-panel absolute right-0 top-full z-40 mt-2 w-[min(17.5rem,calc(100vw-3rem))] rounded-2xl border p-3 shadow-2xl animate-fade-in"
                   >
-                    <p className="reader-dim text-[0.6875rem] font-semibold uppercase tracking-[0.14em] mb-2">Theme</p>
+                    <p className="reader-dim text-[0.75rem] font-semibold mb-2">Theme</p>
                     <div className="grid grid-cols-3 gap-2">
                       {READER_THEMES.map(theme => (
                         <button
@@ -4520,7 +4539,7 @@ export default function App() {
                       ))}
                     </div>
 
-                    <p className="reader-dim text-[0.6875rem] font-semibold uppercase tracking-[0.14em] mt-3 mb-2">Typeface</p>
+                    <p className="reader-dim text-[0.75rem] font-semibold mt-3 mb-2">Typeface</p>
                     <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
@@ -4540,7 +4559,7 @@ export default function App() {
                       </button>
                     </div>
 
-                    <p className="reader-dim text-[0.6875rem] font-semibold uppercase tracking-[0.14em] mt-3 mb-2">Text size</p>
+                    <p className="reader-dim text-[0.75rem] font-semibold mt-3 mb-2">Text size</p>
                     <div className="grid grid-cols-4 gap-2">
                       {READER_SIZES.map(size => (
                         <button
@@ -4613,7 +4632,7 @@ export default function App() {
                       </button>
                     )}
                   </div>
-                  <div className="reader-dim mt-1 text-[0.64rem] font-medium uppercase tracking-[0.2em]">
+                  <div className="reader-dim mt-1 text-[0.75rem] font-medium">
                     {displayFolder(selectedArticle.folder)}
                   </div>
                 </div>
@@ -4700,7 +4719,7 @@ export default function App() {
 
             {hasCuratorNote(selectedArticle.why) && (
               <div className="reader-note font-sans mt-8">
-                <div className="reader-accent text-[0.62rem] font-semibold uppercase tracking-[0.22em]">Curator’s note</div>
+                <div className="reader-accent text-[0.75rem] font-semibold">Curator’s note</div>
                 <p className="reader-ink mt-2 text-[0.94rem] italic leading-relaxed opacity-85">{selectedArticle.why}</p>
               </div>
             )}
@@ -5007,16 +5026,16 @@ export default function App() {
                 folioPinned ? 'pb-1 pt-[max(0.25rem,env(safe-area-inset-top))]' : 'pb-2 pt-1.5'
               }`}
             >
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center justify-between gap-3">
                 {loadingDigest ? (
                   // A build in progress says which one it is instead of leaving the stamp to
                   // spin on its own: only a refresh re-reads every feed.
-                  <p role="status" className="min-w-0 truncate text-[9px] font-semibold uppercase leading-none tracking-[0.12em] text-[#1c1a17]">
+                  <p role="status" className="min-w-0 truncate font-serif text-[13px] leading-none text-[#1c1a17]">
                     {editionBuildLabel}
                   </p>
                 ) : (
-                  <div className="flex min-w-0 items-baseline gap-2">
-                    <p className="min-w-0 truncate text-[9px] font-medium uppercase leading-none tracking-[0.12em] text-[#6f675c]">
+                  <div className="flex min-w-0 items-baseline gap-2.5">
+                    <p className="min-w-0 truncate font-serif text-[13px] leading-none text-[#1c1a17]">
                       {digestCuratedAt > 0 ? mastheadDateline : editionStatusLabel}
                     </p>
                     {/* The count is where the edition's size is described, so it is also where
@@ -5029,18 +5048,20 @@ export default function App() {
                       aria-haspopup="dialog"
                       aria-expanded={showDigestSettings}
                       title="Change the edition's size"
-                      className="-mx-1 -my-3 inline-flex shrink-0 items-baseline whitespace-nowrap px-1 py-3 text-[10px] leading-none tabular-nums text-[#6f675c] transition hover:text-[#1c1a17]"
+                      className="-mx-1 -my-3 inline-flex shrink-0 items-baseline whitespace-nowrap px-1 py-3 text-[12px] leading-none tabular-nums text-[#6f675c] transition hover:text-[#1c1a17]"
                     >
                       {editionCountLabel}
                       {/* A 320px phone gives the date its room back before the two stamps
                           are squeezed: the minutes are the first thing to go. */}
                       {editionMinutes > 0 && (
-                        <span className="max-[359px]:hidden">{` · ${editionMinutes} min`}</span>
+                        <span className="max-[359px]:hidden">{`, ${editionMinutes} min`}</span>
                       )}
                       <ChevronDown aria-hidden="true" className="ml-0.5 h-3 w-3 shrink-0" />
                     </button>
                   </div>
                 )}
+
+                {desktopNav}
 
                 <div role="group" aria-label="Edition controls" className="flex shrink-0 items-center gap-1.5">
                   <button
@@ -5069,21 +5090,18 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Pinned, the strip closes with the wordmark's paired rules — the same two
-                  lines, at the same inset — so the front page reads as one sheet whether the
-                  nameplate is on screen or has scrolled away. Unpinned it draws nothing. */}
-              {folioPinned && (
-                <div aria-hidden="true" className="mt-1.5 flex flex-col gap-[3px]">
-                  <span className="h-[2px] w-full bg-[#1c1a17]/50" />
-                  <span className="h-px w-full bg-[#1c1a17]/20" />
-                </div>
-              )}
+              {/* The folio closes with the wordmark's paired rules, so the dateline sits inside
+                  a band — and keeps that band when the nameplate has scrolled away. */}
+              <div aria-hidden="true" className="mt-1.5 flex flex-col gap-[3px]">
+                <span className="h-[2px] w-full bg-[#1c1a17]/50" />
+                <span className="h-px w-full bg-[#1c1a17]/20" />
+              </div>
             </div>
           </div>
         </>
       ) : (
-        <header inert={backgroundInert} className="sticky top-0 z-40 w-full safe-header bg-[#f6f1e7]/95 backdrop-blur-md px-4 sm:px-6 pb-2 shrink-0">
-          <div className="mx-auto w-full max-w-3xl">
+        <header inert={backgroundInert} className="sticky top-0 z-40 w-full safe-header bg-[#f6f1e7]/95 backdrop-blur-md pb-2 shrink-0">
+          <div className="mx-auto w-full max-w-3xl px-4 sm:px-6">
             <h1 className="flex items-baseline justify-center gap-[0.12em] whitespace-nowrap font-serif text-[clamp(1.55rem,7vw,2.25rem)] leading-none">
               <span className="text-[0.42em] font-semibold uppercase tracking-[0.24em] text-[#8a5a24]">The</span>
               <span className="font-semibold uppercase tracking-[0.015em] text-[#1c1a17]">Curator</span>
@@ -5094,14 +5112,15 @@ export default function App() {
               <span className="h-px w-full bg-[#1c1a17]/20" />
             </div>
 
-            <div className="flex justify-end">
+            <div className="flex items-center justify-between gap-2">
+              {desktopNav}
               <button
                 type="button"
                 onClick={() => setActiveTab('settings')}
                 aria-pressed={activeTab === 'settings'}
                 aria-label="Settings"
                 title="Settings"
-                className="masthead-control"
+                className="masthead-control ml-auto"
               >
                 <span className="masthead-stamp">
                   <Sliders aria-hidden="true" className="h-4 w-4" />
@@ -5281,12 +5300,11 @@ export default function App() {
                       </div>
                     )}
 
-                    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[10px] font-semibold uppercase">
-                      <span className={`tracking-[0.22em] ${leadStory.isOutOfBubble ? 'text-[#8a5a24]' : 'text-[#6f675c]'}`}>
-                        {leadStory.isOutOfBubble ? 'Outside your bubble' : displayFolder(leadStory.folder)}
-                      </span>
-                      <span aria-hidden="true" className="text-[#b9ad97]">·</span>
-                      <span className="publication-title tracking-[0.16em]">{leadStory.source}</span>
+                    <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 text-[11px]">
+                      <span className="publication-title">{leadStory.source}</span>
+                      {leadStory.isOutOfBubble && (
+                        <span className="font-semibold text-[#8a5a24]">Outside your bubble</span>
+                      )}
                     </div>
 
                     <h2 className="mt-3 font-serif text-[clamp(2rem,7.4vw,2.75rem)] font-semibold leading-[1.02] text-[#1c1a17]">
@@ -5309,10 +5327,10 @@ export default function App() {
                       </p>
                     )}
 
-                    <p className="mt-4 text-[11px] uppercase tracking-[0.14em] text-[#6f675c]">
-                      {leadByline.lead}
-                      {leadByline.readTime && <span className="hidden sm:inline"> · {leadByline.readTime}</span>}
-                      {leadStatus ? `\u00A0· ${leadStatus}` : ''}
+                    <p className="mt-4 text-[12px] text-[#6f675c]">
+                      {leadByline.author}
+                      {leadByline.readTime && <span className="hidden sm:inline">{leadByline.author ? ', ' : ''}{leadByline.readTime}</span>}
+                      {leadStatus ? `, ${leadStatus}` : ''}
                     </p>
 
                     <div className="mt-3 flex flex-nowrap items-center gap-x-2 border-t border-[#ddd2bc] pt-2 sm:gap-x-4">
@@ -5371,11 +5389,14 @@ export default function App() {
                       const status = actions.isReadThrough ? 'Read through' : actions.isClicked ? actions.openedLabel : '';
                       return (
                         <article key={item.id} className="border-t border-[#ddd2bc] pt-5">
-                          <div className="flex items-baseline justify-between gap-3 text-[10px] font-semibold uppercase">
-                            <span className={`tracking-[0.22em] ${item.isOutOfBubble ? 'text-[#8a5a24]' : 'text-[#6f675c]'}`}>
-                              {item.isOutOfBubble ? 'Outside your bubble' : displayFolder(item.folder)}
+                          <div className="flex items-baseline justify-between gap-3 text-[11px]">
+                            <span className="min-w-0 truncate">
+                              <span className="publication-title">{item.source}</span>
+                              {item.isOutOfBubble && (
+                                <span className="ml-2 font-semibold text-[#8a5a24]">Outside your bubble</span>
+                              )}
                             </span>
-                            <span className="shrink-0 tracking-[0.14em] text-[#6f675c]">
+                            <span className="shrink-0 text-[#6f675c]">
                               {decodeEntities(publishDateLabel(item))}
                             </span>
                           </div>
@@ -5394,11 +5415,10 @@ export default function App() {
                             {standfirst(item)}
                           </p>
 
-                          <p className="mt-2 text-[11px] uppercase tracking-[0.14em] text-[#6f675c]">
-                            {byline.lead}{byline.lead && item.source ? '\u00A0· ' : ''}
-                            {item.source && <span className="publication-title">{item.source}</span>}
-                            {byline.readTime && <span className="hidden sm:inline"> · {byline.readTime}</span>}
-                            {status ? `\u00A0· ${status}` : ''}
+                          <p className="mt-2 text-[12px] text-[#6f675c]">
+                            {byline.author}
+                            {byline.readTime && <span className="hidden sm:inline">{byline.author ? ', ' : ''}{byline.readTime}</span>}
+                            {status ? `, ${status}` : ''}
                           </p>
 
                           <div className="mt-1 flex flex-nowrap items-center gap-x-2 sm:gap-x-4">
@@ -5462,7 +5482,7 @@ export default function App() {
                   >
                     <h3
                       id="deliberate-stretch"
-                      className="font-serif text-[11px] font-semibold uppercase leading-none tracking-[0.28em] text-[#8a5a24]"
+                      className="font-serif text-[13px] font-semibold leading-none text-[#8a5a24]"
                     >
                       Deliberate stretch
                     </h3>
@@ -5488,7 +5508,7 @@ export default function App() {
 
                             <p className="mt-1 line-clamp-1 text-[0.875rem] leading-[1.55] text-[#6f675c]">
                               <span className="publication-title">{item.source}</span>
-                              {' · '}
+                              {' — '}
                               {standfirst(item)}
                             </p>
 
@@ -5527,7 +5547,7 @@ export default function App() {
                       {setAsideStretchStories.map((item) => (
                         <li key={item.id} className="flex items-center justify-between gap-3 border-t border-[#d8cdb4] pt-3">
                           <span className="min-w-0 truncate text-xs text-[#6f675c]">
-                            Set aside · {item.title}
+                            Set aside: {item.title}
                           </span>
                           <span className="flex shrink-0 items-center gap-1">
                             <button
@@ -5561,7 +5581,7 @@ export default function App() {
                       <span className="h-[2px] w-full bg-[#1c1a17]/50" />
                       <span className="h-px w-full bg-[#1c1a17]/20" />
                     </div>
-                    <h3 id="also-in-edition" className="mt-2 text-[10px] font-semibold uppercase tracking-[0.3em] text-[#6f675c]">
+                    <h3 id="also-in-edition" className="mt-2 text-[12px] font-semibold text-[#6f675c]">
                       Also in this edition
                     </h3>
 
@@ -5577,13 +5597,13 @@ export default function App() {
                               {headline(item)}
                             </button>
                             <p className="mt-1 truncate text-xs leading-relaxed text-[#6f675c]">{standfirst(item)}</p>
-                            <p className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#6f675c]">
+                            <p className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[11px] text-[#6f675c]">
                               <span className="publication-title">{item.source}</span>
                               {[decodeEntities(publishDateLabel(item)), decodeEntities(item.readTime || '')].filter(Boolean).length > 0 && (
-                                <span>· {[decodeEntities(publishDateLabel(item)), decodeEntities(item.readTime || '')].filter(Boolean).join(' · ')}</span>
+                                <span>{[decodeEntities(publishDateLabel(item)), decodeEntities(item.readTime || '')].filter(Boolean).join(', ')}</span>
                               )}
                               {item.isOutOfBubble && (
-                                <span className="whitespace-nowrap font-bold text-[#8a5a24]">Outside your bubble</span>
+                                <span className="whitespace-nowrap font-semibold text-[#8a5a24]">Outside your bubble</span>
                               )}
                             </p>
                           </div>
@@ -5605,7 +5625,7 @@ export default function App() {
                       {setAsideStories.map((item) => (
                         <li key={item.id} className="flex items-center justify-between gap-3 border-b border-[#ddd2bc] py-2">
                           <span className="min-w-0 truncate text-xs text-[#6f675c]">
-                            Set aside · {item.title}
+                            Set aside: {item.title}
                           </span>
                           <span className="flex shrink-0 items-center gap-1">
                             <button
@@ -5670,7 +5690,7 @@ export default function App() {
                     <section aria-labelledby="earlier-editions" className="mt-8">
                       <h3
                         id="earlier-editions"
-                        className="text-[10px] font-semibold uppercase tracking-[0.3em] text-[#6f675c]"
+                        className="text-[12px] font-semibold text-[#6f675c]"
                       >
                         Earlier editions
                       </h3>
@@ -5689,7 +5709,7 @@ export default function App() {
                                 <span className="min-w-0 truncate">{editionDayLabel(edition.curatedAt)}</span>
                                 <span className="flex shrink-0 items-baseline gap-2 text-[11px] tabular-nums text-[#6f675c]">
                                   {edition.items.length} {edition.items.length === 1 ? 'story' : 'stories'}
-                                  {minutes > 0 ? ` · ${minutes} min` : ''}
+                                  {minutes > 0 ? `, ${minutes} min` : ''}
                                   <ChevronDown className={`h-3 w-3 transition-transform ${open ? 'rotate-180' : ''}`} />
                                 </span>
                               </button>
@@ -5916,7 +5936,7 @@ export default function App() {
 
 
       {/* Bottom Dock Navigation */}
-      <nav inert={backgroundInert} className="fixed safe-dock left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-lg bg-[#f6f1e7]/95 backdrop-blur-xl border border-[#c9bc9f] rounded-2xl py-2.5 px-3 shadow-2xl">
+      <nav inert={backgroundInert} className="fixed safe-dock left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-lg bg-[#f6f1e7]/95 backdrop-blur-xl border border-[#c9bc9f] rounded-2xl py-2.5 px-3 shadow-2xl md:hidden">
         <div className="flex items-center justify-around">
           <button 
             type="button"
@@ -6081,7 +6101,7 @@ export default function App() {
                     <span className="text-xs text-[#3f3a33]">
                       Suggested folder: <span className="font-semibold text-[#1c1a17]">{newSourceSuggestion}</span>
                       {newSourceSuggestionReason && (
-                        <span className="text-[#6f675c]"> · {newSourceSuggestionReason}</span>
+                        <span className="text-[#6f675c]"> — {newSourceSuggestionReason}</span>
                       )}
                     </span>
                     <button
@@ -6179,8 +6199,8 @@ export default function App() {
           >
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-xs uppercase tracking-wider text-[#1c1a17] font-semibold">
-                  Setup · step {setupStep} of 3
+                <p className="text-[11px] font-semibold text-[#6f675c]">
+                  Setup, step {setupStep} of 3
                 </p>
                 <h3 className="text-lg font-semibold text-[#1c1a17] mt-1">
                   {setupStep === 1
@@ -6278,7 +6298,7 @@ export default function App() {
                 {currentCalibrationItem ? (
                   <div className="p-4 rounded-2xl bg-[#e9e1cf] border border-[#ddd2bc] space-y-2">
                     <div className="text-xs text-[#6f675c]">
-                      <span className="publication-title">{currentCalibrationItem.source}</span> · {currentCalibrationItem.folder}
+                      <span className="publication-title">{currentCalibrationItem.source}</span>, {currentCalibrationItem.folder}
                     </div>
                     <h4 className="text-sm font-semibold text-[#1c1a17] leading-snug">
                       {headline(currentCalibrationItem)}

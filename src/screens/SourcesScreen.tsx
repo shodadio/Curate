@@ -126,10 +126,9 @@ export function SourcesScreen({
         <div className="-mt-6 sm:-mt-8 space-y-8 animate-fade-in">
           <div className="flex flex-wrap items-center justify-between gap-4 pb-4">
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#6f675c]">Subscriptions</p>
-              <h2 className="mt-1 font-serif text-[1.6rem] font-semibold leading-tight text-[#1c1a17]">Sources</h2>
-              <p className="mt-1 text-[11px] uppercase tracking-[0.14em] text-[#6f675c]">
-                {sources.length} {sources.length === 1 ? 'source' : 'sources'} · {Object.keys(sourcesByFolder).length} {Object.keys(sourcesByFolder).length === 1 ? 'folder' : 'folders'}
+              <h2 className="font-serif text-[1.6rem] font-semibold leading-tight text-[#1c1a17]">Sources</h2>
+              <p className="mt-1 text-[12px] text-[#6f675c]">
+                {sources.length} {sources.length === 1 ? 'source' : 'sources'} in {Object.keys(sourcesByFolder).length} {Object.keys(sourcesByFolder).length === 1 ? 'folder' : 'folders'}
               </p>
             </div>
             {/* The rule closes the heading, and the actions follow it: Saved and Settings
@@ -389,7 +388,7 @@ Search for writers, publications, or topics. Curator checks whether each result 
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="text-sm font-medium text-[#1c1a17]">{headline(item)}</span>
-                            <span className="text-xs text-[#6f675c]">· {item.folder}</span>
+                            <span className="text-xs text-[#6f675c]">{item.folder}</span>
                           </div>
                           <a
                             href={webUrlHref(item.siteUrl)}
@@ -457,7 +456,7 @@ Search for writers, publications, or topics. Curator checks whether each result 
                           >
                             {item.feedFormat ? item.feedFormat : 'No feed'}
                           </span>
-                          <span aria-hidden="true" className="text-[#6f675c]">·</span>
+                          <span aria-hidden="true" className="text-[#6f675c]">—</span>
                           <span className="text-[#6f675c]">{item.investigationNote}</span>
                         </div>
 
@@ -543,7 +542,7 @@ Search for writers, publications, or topics. Curator checks whether each result 
                 <>
                   {shown.map(([folder, folderSources]) => (
               <div key={folder} className="space-y-3">
-                <h3 className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#6f675c] border-b border-[#ddd2bc] pb-2">
+                <h3 className="text-[12px] font-semibold text-[#6f675c] border-b border-[#ddd2bc] pb-2">
                   {folder} ({folderTotals[folder] ?? folderSources.length})
                 </h3>
                 {folderSources.map((src) => {
@@ -737,7 +736,7 @@ Search for writers, publications, or topics. Curator checks whether each result 
                       className="w-full min-h-11 rounded-xl border border-[#ddd2bc] px-3 text-xs font-medium text-[#3f3a33] transition hover:border-[#1c1a17] hover:text-[#1c1a17]"
                     >
                       Show {Math.min(LIST_PAGE_SIZE, total - shownCount)} more sources
-                      <span className="text-[#6f675c]"> · {total - shownCount} left</span>
+                      <span className="text-[#6f675c]">, {total - shownCount} left</span>
                     </button>
                   )}
                 </>

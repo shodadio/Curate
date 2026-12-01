@@ -127,6 +127,13 @@ body {
   padding-bottom: calc(10rem + env(safe-area-inset-bottom));
 }
 
+/* Above the dock's breakpoint the sections live in the masthead, so nothing needs clearing. */
+@media (min-width: 768px) {
+  .safe-main {
+    padding-bottom: 4rem;
+  }
+}
+
 /* ---- The paper's rules ---------------------------------------------------
    The masthead divides its name from its dateline with two rules: a heavier line with a
    hairline under it. Every section across the paper carries the same pair, so a reader moving
