@@ -21,16 +21,21 @@ test('a category the reader entered heads the section, ahead of the folder', () 
   assert.deepEqual(grouped.Tech.map(row => row.id), ['c']);
 });
 
-test('a source without a category of its own is headed by its folder', () => {
-  assert.equal(sourceSection({ id: 'x', title: 'Untagged', feedUrl: 'https://x.example', folder: 'Economics' }), 'Economics');
-  assert.equal(sourceSection({ id: 'y', title: 'Empty', feedUrl: 'https://y.example', folder: 'Economics', categories: [] }), 'Economics');
-  // The category a new source is seeded with repeats the folder, so it gives up the heading.
-  assert.equal(sourceSection({ id: 'z', title: 'Seeded', feedUrl: 'https://z.example', folder: 'Economics', categories: [' economics '] }), 'Economics');
+// A source starts life with its folder as its first category. That copy is not a description,
+// so the folder keeps the heading until the reader enters a category of their own.
+const sectionOf = (folder: string, categories?: string[]) =>
+  sourceSection({ id: 'x', title: 'Feed', feedUrl: 'https://x.example', folder, categories });
+
+test('the folder heads a source with no category of its own', () => {
+  assert.equal(sectionOf('Economics'), 'Economics');
+  assert.equal(sectionOf('Economics', []), 'Economics');
+  assert.equal(sectionOf('Economics', [' economics ']), 'Economics');
+  assert.equal(sectionOf(''), 'General');
+  assert.equal(sectionOf('Uncategorized', ['Uncategorized']), 'General');
 });
 
-test('a folder nobody named heads its section as General', () => {
-  assert.equal(sourceSection({ id: 'u', title: 'Unfiled', feedUrl: 'https://u.example', folder: '' }), 'General');
-  assert.equal(sourceSection({ id: 'v', title: 'Imported', feedUrl: 'https://v.example', folder: 'Uncategorized', categories: ['Uncategorized'] }), 'General');
+test('a category the reader entered outranks the copy of the folder it was seeded with', () => {
+  assert.equal(sectionOf('General', ['General', 'AI and Technology']), 'AI and Technology');
 });
 
 test('a failing feed is listed with the failures, not its old section', () => {
