@@ -27,7 +27,8 @@ import type { DigestItem, DiscoveredSource, ReadingSignals, SemanticFeedbackItem
 import { LIST_PAGE_SIZE } from './paging';
 import { snapToDose } from '../lib/digestDose';
 import { DoseRow } from './components/DoseRow';
-import { displayFolder, normalizeCategoryLabels, sourceLabel, sourceLabelForItem } from '../lib/sourceLabels';
+import { displayFolder, normalizeCategoryLabels, sourceLabel } from '../lib/sourceLabels';
+import { savedItemLabel, sourceLabelsFor } from '../lib/savedQuery';
 import { SettingsSection } from './components/SettingsSection';
 import { SourceDescription } from './components/SourceDescription';
 import { SourceFeedLink } from './components/SourceFeedLink';
@@ -3410,6 +3411,11 @@ export default function App() {
     return { hasAnyAction, isReadThrough, isClicked, isVotedMore, isVotedLess, openedLabel };
   };
 
+  // One reading of the source list serves the Saved queue twice: the words each publication's
+  // pieces match in the search, and the one name a card shows for the publication. Building them
+  // together keeps a card from naming a shelf its own search cannot find.
+  const savedSourceLabels = sourceLabelsFor(sources);
+
   // Every story outside the edition — the Feeds stream and the Saved queue — is set like the
   // edition's second reads: image, kicker, headline, standfirst and byline on rules, not in a
   // card. The Saved queue differs only in its single save action: taking the piece back out.
@@ -3419,7 +3425,7 @@ export default function App() {
     const byline = bylineLineFor(item);
     // A saved card names the shelf its source goes by, so a reader can see why a search found
     // the piece rather than having to look the publication up in Sources.
-    const label = inSavedQueue ? sourceLabelForItem(item, sources) : '';
+    const label = inSavedQueue ? savedItemLabel(item, savedSourceLabels) : '';
     const status = actions.isReadThrough ? 'Read through' : actions.isClicked ? actions.openedLabel : '';
     const sourceIcon = getSourceAvatar(item.url);
 
@@ -4101,13 +4107,6 @@ export default function App() {
   const linkRefreshPercent = linkRefreshProgress && linkRefreshProgress.total > 0
     ? Math.round((linkRefreshProgress.done / linkRefreshProgress.total) * 100)
     : 0;
-
-  // The words each publication is searchable by in the Saved queue: the categories its source
-  // carries now, plus its folder, so editing a category reaches pieces saved before it existed.
-  const savedSourceLabels = new Map(sources.map(source => [
-    source.title.trim().toLowerCase(),
-    [...normalizeCategoryLabels(source.categories, source.folder), displayFolder(source.folder)],
-  ]));
   const savedDigestItems = [
     ...savedArticles,
     ...digest.filter(d => savedIds.includes(d.id) && !savedArticles.some(s => s.id === d.id)),

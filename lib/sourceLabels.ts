@@ -33,19 +33,3 @@ export const sourceLabel = (folder?: string, categories?: unknown): string => {
   const labels = normalizeCategoryLabels(categories, folder);
   return labels.find(label => label.toLowerCase() !== folderKey) || name;
 };
-
-// The label a saved piece shows: a category edited since the piece was saved lives on the source,
-// not on the copy kept with the piece, so the library's current name wins. A source that has
-// left the library falls back to the folder and categories the piece was saved with.
-export const sourceLabelForItem = (
-  item: { source?: string; folder?: string; categories?: unknown },
-  library: { title: string; folder: string; categories?: unknown }[] = [],
-): string => {
-  const title = (item.source || '').trim().toLowerCase();
-  const current = title
-    ? library.find(source => source.title.trim().toLowerCase() === title)
-    : undefined;
-  return current
-    ? sourceLabel(current.folder, current.categories)
-    : sourceLabel(item.folder, item.categories);
-};
