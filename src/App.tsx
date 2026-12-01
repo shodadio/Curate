@@ -5318,11 +5318,14 @@ export default function App() {
                       </div>
                     )}
 
-                    <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 text-[11px]">
-                      <span className="publication-title">{leadStory.source}</span>
-                      {leadStory.isOutOfBubble && (
-                        <span className="font-semibold text-[#8a5a24]">Outside your bubble</span>
-                      )}
+                    <div className="text-[11px]">
+                      <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+                        <span className="publication-title">{leadStory.source}</span>
+                        {leadStory.isOutOfBubble && (
+                          <span className="font-semibold text-[#8a5a24]">Outside your bubble</span>
+                        )}
+                      </div>
+                      <span className="mt-0.5 block text-[#6f675c]">{savedItemLabel(leadStory, savedSourceLabels)}</span>
                     </div>
 
                     <h2 className="mt-3 font-serif text-[clamp(2rem,7.4vw,2.75rem)] font-semibold leading-[1.02] text-[#1c1a17]">
@@ -5408,11 +5411,14 @@ export default function App() {
                       return (
                         <article key={item.id} className="border-t border-[#ddd2bc] pt-5">
                           <div className="flex items-baseline justify-between gap-3 text-[11px]">
-                            <span className="min-w-0 truncate">
-                              <span className="publication-title">{item.source}</span>
-                              {item.isOutOfBubble && (
-                                <span className="ml-2 font-semibold text-[#8a5a24]">Outside your bubble</span>
-                              )}
+                            <span className="min-w-0">
+                              <span className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1">
+                                <span className="publication-title">{item.source}</span>
+                                {item.isOutOfBubble && (
+                                  <span className="font-semibold text-[#8a5a24]">Outside your bubble</span>
+                                )}
+                              </span>
+                              <span className="mt-0.5 block text-[#6f675c]">{savedItemLabel(item, savedSourceLabels)}</span>
                             </span>
                             <span className="shrink-0 text-[#6f675c]">
                               {decodeEntities(publishDateLabel(item))}
