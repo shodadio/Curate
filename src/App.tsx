@@ -5530,8 +5530,12 @@ export default function App() {
                               </button>
                             </h4>
 
-                            <p className="mt-1 line-clamp-1 text-[0.875rem] leading-[1.55] text-[#6f675c]">
+                            {/* The aside is narrow: one clamped line could hold the name and its
+                                label only by cutting the standfirst to a dash, so the sentence is
+                                allowed a second line and the standfirst stays whole. */}
+                            <p className="mt-1 line-clamp-2 text-[0.875rem] leading-[1.55] text-[#6f675c]">
                               <span className="publication-title">{item.source}</span>
+                              <span className="whitespace-nowrap"> · {savedItemLabel(item, savedSourceLabels)}</span>
                               {' — '}
                               {standfirst(item)}
                             </p>
