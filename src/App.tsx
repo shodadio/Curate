@@ -4096,6 +4096,12 @@ export default function App() {
     ? Math.round((linkRefreshProgress.done / linkRefreshProgress.total) * 100)
     : 0;
 
+  // The words each publication is searchable by in the Saved queue: the categories its source
+  // carries now, plus its folder, so editing a category reaches pieces saved before it existed.
+  const savedSourceLabels = new Map(sources.map(source => [
+    source.title.trim().toLowerCase(),
+    [...normalizeCategoryLabels(source.categories, source.folder), displayFolder(source.folder)],
+  ]));
   const savedDigestItems = [
     ...savedArticles,
     ...digest.filter(d => savedIds.includes(d.id) && !savedArticles.some(s => s.id === d.id)),
@@ -5758,6 +5764,7 @@ export default function App() {
         {activeTab === 'saved' && (
           <SavedScreen
             items={savedDigestItems}
+            sourceLabels={savedSourceLabels}
             staleCount={staleSavedCount}
             refreshProgress={linkRefreshProgress}
             onRefreshLinks={refreshSavedQueueLinks}

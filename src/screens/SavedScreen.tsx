@@ -2,10 +2,14 @@ import { type ReactNode } from 'react';
 import { Bookmark, RefreshCw, Search, Square } from 'lucide-react';
 
 import type { DigestItem } from '../types';
+import type { SourceLabels } from '../../lib/savedQuery';
 import { useSavedScreen } from './useSavedScreen';
 
 interface SavedScreenProps {
   items: DigestItem[];
+  // The names the source list shows each publication, so a category added after a piece was
+  // saved still finds it.
+  sourceLabels?: SourceLabels;
   // Saved pieces whose stored body came from an older cleaner; the header upgrades them in one pass.
   staleCount: number;
   refreshProgress: { done: number; total: number } | null;
@@ -17,13 +21,14 @@ interface SavedScreenProps {
 // The re-reading queue. It owns its search, so typing here never re-renders another screen.
 export function SavedScreen({
   items,
+  sourceLabels,
   staleCount,
   refreshProgress,
   onRefreshLinks,
   onStopRefreshLinks,
   renderStoryEntry,
 }: SavedScreenProps) {
-  const { query, setQuery, visibleItems } = useSavedScreen(items);
+  const { query, setQuery, visibleItems } = useSavedScreen(items, sourceLabels);
   const percent = refreshProgress && refreshProgress.total > 0
     ? Math.round((refreshProgress.done / refreshProgress.total) * 100)
     : 0;
@@ -69,7 +74,7 @@ export function SavedScreen({
             value={query}
             onChange={e => setQuery(e.target.value)}
             placeholder="Search your saved reading"
-            aria-label="Search saved stories by title, writer, publication, folder or summary"
+            aria-label="Search saved stories by title, writer, publication, folder, category or summary"
             className="w-full rounded-xl bg-[#f6f1e7] border border-[#ddd2bc] pl-10 pr-3 py-3 text-sm text-[#1c1a17] placeholder:text-[#837b6d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8a5a24]/50 focus:border-[#8a5a24]"
           />
         </div>
