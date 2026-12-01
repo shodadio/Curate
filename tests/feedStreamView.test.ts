@@ -12,10 +12,10 @@ const stream = (count: number, publishedAtMs: number = NOON) =>
 
 test('the heading reports the whole stream, one entry at a time', () => {
   const one = buildStreamView([story('a')], { todayOnly: false, visibleCount: 40, hasSources: true, nowMs: NOON });
-  assert.equal(one.summary, "1 entry · every story, including ones older than today's edition");
+  assert.equal(one.summary, '1 entry · everything read from your feeds, newest first');
 
   const many = buildStreamView(stream(3), { todayOnly: false, visibleCount: 40, hasSources: true, nowMs: NOON });
-  assert.equal(many.summary, "3 entries · every story, including ones older than today's edition");
+  assert.equal(many.summary, '3 entries · everything read from your feeds, newest first');
 });
 
 test('the heading says what the today filter is doing, not how many it found', () => {

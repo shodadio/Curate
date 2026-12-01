@@ -48,9 +48,14 @@ const PER_FEED_TIMEOUT_MS = 7000;
 // The cache is keyed by a caller-supplied address, so it is capped like the favicon and
 // article-text caches: past this many feeds the oldest read is dropped rather than kept.
 const FEED_CACHE_MAX = 300;
+// A feed that keeps answering 304 would otherwise never be read again: a copy is read whole
+// after half a day even when the feed still insists it has not changed.
+const FEED_FULL_READ_MS = 12 * 60 * 60 * 1000;
 
 interface FeedCacheEntry {
   timestamp: number;
+  // When the body was last read whole, as opposed to answered with a 304.
+  fullReadAt: number;
   items: any[];
   validators?: FeedValidators;
 }
@@ -69,8 +74,23 @@ export function createFeedFetcher(deps: FeedFetchDeps): FeedFetcher {
   const cache = new Map<string, FeedCacheEntry>();
   const now = deps.now ?? Date.now;
 
-  const withCategories = (items: any[], categories: string[]): any[] =>
-    items.map(item => ({ ...item, categories }));
+  // A cached story keeps its words but not the request that asked for it: a publication can be
+  // renamed, move folder or change its labels while the feed's body stays byte-identical, and a
+  // cache hit and a 304 both hand back a copy read under the old ones. Every read is stamped with
+  // the source as the caller now describes it.
+  const withRequestContext = (
+    items: any[],
+    sourceTitle: string,
+    folder: string,
+    categories: string[],
+  ): any[] =>
+    items.map(item => ({
+      ...item,
+      source: sourceTitle,
+      folder: folder || 'General',
+      categories,
+      why: `From your ${sourceTitle} subscription.`,
+    }));
 
   // Oldest-first eviction, and a re-read entry moves to the newest position.
   const remember = (feedUrl: string, entry: FeedCacheEntry): void => {
@@ -94,26 +114,35 @@ export function createFeedFetcher(deps: FeedFetchDeps): FeedFetcher {
     const itemCategories = normalizeFeedCategories(categories, folder);
     const cached = options.force ? undefined : cache.get(feedUrl);
     if (cached && now() - cached.timestamp < FEED_CACHE_TTL_MS) {
-      return { items: withCategories(cached.items, itemCategories) };
+      return { items: withRequestContext(cached.items, sourceTitle, folder, itemCategories) };
     }
     try {
       deps.onFetch?.();
       // Only a copy still in hand can be answered by a 304, and a manual refresh is the reader
       // asking for the network, so it asks nothing.
-      const page = await deps.fetchPage(feedUrl, PER_FEED_TIMEOUT_MS, options.force ? undefined : cached?.validators);
+      // Past the ceiling the copy is read whole even though the feed would answer 304: a
+      // validator that never changes must not freeze a publication's stream forever.
+      const cachedFullReadAt = cached?.fullReadAt ?? cached?.timestamp ?? 0;
+      const dueFullRead = Boolean(cached) && now() - cachedFullReadAt >= FEED_FULL_READ_MS;
+      const page = await deps.fetchPage(
+        feedUrl,
+        PER_FEED_TIMEOUT_MS,
+        options.force || dueFullRead ? undefined : cached?.validators,
+      );
       if (page?.notModified && cached) {
         // The feed answered without a body: the stories already read are this read's stories,
         // and the answer is fresh for another window.
         remember(feedUrl, {
           timestamp: now(),
           items: cached.items,
+          fullReadAt: cached.fullReadAt ?? cached.timestamp,
           validators: {
             url: cached.validators?.url ?? feedUrl,
             etag: page.etag || cached.validators?.etag,
             lastModified: page.lastModified || cached.validators?.lastModified,
           },
         });
-        return { items: withCategories(cached.items, itemCategories) };
+        return { items: withRequestContext(cached.items, sourceTitle, folder, itemCategories) };
       }
       if (page && page.ok && page.text) {
         const parsed = parseFeedItems(page.text, {
@@ -126,6 +155,7 @@ export function createFeedFetcher(deps: FeedFetchDeps): FeedFetcher {
         if (parsed.length > 0) {
           remember(feedUrl, {
             timestamp: now(),
+            fullReadAt: now(),
             items: parsed,
             validators: page.etag || page.lastModified
               ? { url: page.url || feedUrl, etag: page.etag, lastModified: page.lastModified }

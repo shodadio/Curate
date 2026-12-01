@@ -52,7 +52,7 @@ export function buildStreamView<T extends { publishedAtMs?: number }>(
     ? 'Loading stream…'
     : options.todayOnly
       ? 'Only what was published today · newest first'
-      : `${entriesLabel(items.length)} · every story, including ones older than today's edition`;
+      : `${entriesLabel(items.length)} · everything read from your feeds, newest first`;
 
   // Nothing to show is only a dead end when there are no sources at all. A feed that has
   // entries, none of them from today, offers the way back out instead.

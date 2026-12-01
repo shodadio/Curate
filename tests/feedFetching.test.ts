@@ -142,14 +142,58 @@ test('a feed that offers no way to tell it changed is read again in full', async
   assert.equal(asked[1], undefined);
 });
 
-test('a cached copy takes the categories of the request that reads it', async () => {
+test('a cached copy takes the name, folder, labels and reason of the request that reads it', async () => {
   const { fetcher, advance } = build();
   const first = await fetcher.fetchFeed('https://example.com/feed', 'Example', 'General', ['Craft']);
   advance(1000);
-  const second = await fetcher.fetchFeed('https://example.com/feed', 'Example', 'General', ['Politics']);
+  const second = await fetcher.fetchFeed('https://example.com/feed', 'Renamed Paper', 'Tech', ['Politics']);
 
-  assert.deepEqual(first.items[0].categories, ['Craft']);
+  assert.equal(first.items[0].source, 'Example');
   assert.deepEqual(second.items[0].categories, ['Politics']);
+  // A publication renamed, moved or relabelled since the body was read is described as it is now.
+  assert.equal(second.items[0].source, 'Renamed Paper');
+  assert.equal(second.items[0].folder, 'Tech');
+  assert.equal(second.items[0].why, 'From your Renamed Paper subscription.');
+});
+
+test('a 304 hands the copy back under the name the request now uses', async () => {
+  const { fetcher, advance } = build({
+    fetchPage: async (_url: string, _timeoutMs: number, validators?: FeedValidators) =>
+      validators?.etag
+        ? { ok: false, status: 304, text: '', notModified: true, etag: validators.etag }
+        : { ok: true, status: 200, text: rss(story(1)), etag: 'W/"v1"' },
+  });
+
+  await fetcher.fetchFeed('https://example.com/feed', 'Example', 'General');
+  advance(6 * 60 * 1000);
+  const second = await fetcher.fetchFeed('https://example.com/feed', 'Renamed Paper', 'Tech');
+
+  assert.equal(second.items[0].source, 'Renamed Paper');
+  assert.equal(second.items[0].folder, 'Tech');
+  assert.equal(second.items[0].why, 'From your Renamed Paper subscription.');
+});
+
+test('a feed that keeps answering 304 is read whole once the copy is half a day old', async () => {
+  const asked: Array<FeedValidators | undefined> = [];
+  const { fetcher, advance } = build({
+    fetchPage: async (_url: string, _timeoutMs: number, validators?: FeedValidators) => {
+      asked.push(validators);
+      return validators?.etag
+        ? { ok: false, status: 304, text: '', notModified: true, etag: validators.etag }
+        : { ok: true, status: 200, text: rss(story(1)), etag: 'W/"v1"' };
+    },
+  });
+
+  await fetcher.fetchFeed('https://example.com/feed', 'Example', 'General');
+  advance(6 * 60 * 1000);
+  await fetcher.fetchFeed('https://example.com/feed', 'Example', 'General');
+  // Inside the day the feed is still asked whether it changed.
+  assert.equal(asked[1]?.etag, 'W/"v1"');
+
+  advance(13 * 60 * 60 * 1000);
+  await fetcher.fetchFeed('https://example.com/feed', 'Example', 'General');
+  // Past the ceiling a validator that never changes is not trusted: the body is read again.
+  assert.equal(asked[2], undefined);
 });
 
 test('a feed with no stories reports why, and is not cached as a success', async () => {

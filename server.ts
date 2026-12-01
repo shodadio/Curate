@@ -86,10 +86,14 @@ dotenv.config();
 // abuse control at this scale and costs nothing per request.
 const ALLOW_SERVER_KEY = process.env.ALLOW_SERVER_KEY === '1';
 const RATE_WINDOW_MS = 60_000;
-// A feed stream reads every feed the caller names, in parallel. Without a ceiling one request
-// could set the server to fetching an arbitrarily long list, so a single request stops here;
-// the answer only reports the feeds it actually read.
+// A feed stream reads every feed the caller names, a few at a time. Without a ceiling one
+// request could set the server to fetching an arbitrarily long list, so a single request stops
+// here; the answer only reports the feeds it actually read.
 const MAX_STREAM_FEEDS = 60;
+// Every one of those reads can hold up to MAX_FEED_BYTES in memory, so the reads are capped in
+// flight as well: sixty feeds fetched at once would reserve close to half a gigabyte of strings
+// before any of it is parsed.
+const STREAM_READ_CONCURRENCY = 6;
 // Rate limits key off the address the trusted proxy appended, never the caller-supplied
 // head of X-Forwarded-For. The hop arithmetic lives in lib/clientAddress.ts.
 const PROXY_TRUST: ProxyTrust = {
@@ -185,6 +189,30 @@ function requestBudget(label: string, ms: number) {
     res.on('close', clear);
     next();
   };
+}
+
+// Reads a list with at most `limit` in flight and keeps the results in the list's order, so a
+// caller can line them up with its inputs. A failed read is kept as a rejected result, exactly
+// as Promise.allSettled would report it.
+async function settleWithConcurrency<T, R>(
+  items: T[],
+  limit: number,
+  read: (item: T, index: number) => Promise<R>,
+): Promise<Array<PromiseSettledResult<R>>> {
+  const results: Array<PromiseSettledResult<R>> = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const index = next++;
+      try {
+        results[index] = { status: 'fulfilled', value: await read(items[index], index) };
+      } catch (reason) {
+        results[index] = { status: 'rejected', reason };
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
 }
 
 async function callOpenAICompatible(config: ProviderRequestConfig, prompt: string): Promise<any> {
@@ -2118,8 +2146,10 @@ CURATION RULES:
       targetFeeds = targetFeeds.slice(0, MAX_STREAM_FEEDS);
       const skippedFeeds = Math.max(0, offeredFeeds - targetFeeds.length);
 
-      const results = await Promise.allSettled(
-        targetFeeds.map(f => fetchFeedWithStatus(f.feedUrl, f.title, f.folder, f.categories, { force: forceNetwork }))
+      const results = await settleWithConcurrency(
+        targetFeeds,
+        STREAM_READ_CONCURRENCY,
+        f => fetchFeedWithStatus(f.feedUrl, f.title, f.folder, f.categories, { force: forceNetwork }),
       );
 
       let articles: any[] = [];
