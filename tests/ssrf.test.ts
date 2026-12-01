@@ -4,6 +4,7 @@ import dns from 'node:dns';
 
 import {
   BlockedUrlError,
+  MAX_FEED_BYTES,
   MAX_PAGE_BYTES,
   appendWithinByteLimit,
   assertPublicHttpUrl,
@@ -16,6 +17,15 @@ import {
 
 test('the page download cap is the documented two megabytes', () => {
   assert.equal(MAX_PAGE_BYTES, 2 * 1024 * 1024);
+});
+
+test('a feed is allowed more bytes than a page, enough for one that ships its whole archive', () => {
+  assert.equal(MAX_FEED_BYTES, 8 * 1024 * 1024);
+  assert.ok(MAX_FEED_BYTES > MAX_PAGE_BYTES);
+  // Dan Luu's Atom feed was 6.4 MiB when this ceiling was set: a feed read whole, not a page.
+  const archive = 'x'.repeat(7 * 1024 * 1024);
+  assert.equal(appendWithinByteLimit('', archive, MAX_FEED_BYTES), archive);
+  assert.equal(appendWithinByteLimit('', archive, MAX_PAGE_BYTES), 'x'.repeat(MAX_PAGE_BYTES));
 });
 
 test('appendWithinByteLimit appends while chunks fit, and truncates a chunk that crosses the cap', () => {

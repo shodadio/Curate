@@ -7,6 +7,11 @@ export const MAX_REDIRECTS = 4;
 // The documented ceiling for one downloaded page: a hostile or broken host must not be
 // able to grow the response string without bound.
 export const MAX_PAGE_BYTES = 2 * 1024 * 1024;
+// A page is read to be shown; a feed is read whole, because an item's closing tag may be the last
+// thing in the document. Some publications ship their entire archive in one feed — Dan Luu's Atom
+// was 6.4 MiB — so a feed gets the larger ceiling, still bounded because the bytes are held as one
+// string. Raise this if a followed feed outgrows it; do not raise the page ceiling to match.
+export const MAX_FEED_BYTES = 8 * 1024 * 1024;
 
 export class BlockedUrlError extends Error {}
 

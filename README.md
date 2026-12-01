@@ -105,7 +105,7 @@ Modern digital reading is burdened by infinite feeds, engagement algorithms, and
 - **DNS Lookup Guard (`guardedLookup`)**: Verifies all resolved IP addresses at connect time to prevent DNS rebinding attacks.
 - **Private Address Blocking**: Rejects connections to loopback (`127.0.0.0/8`, `::1`), private ranges (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`), CGNAT (`100.64.0.0/10`), link-local/cloud metadata (`169.254.0.0/16`, `fe80::/10`, `metadata.google.internal`), and multicast addresses.
 - **Safe Redirect Resolution**: Limits redirect hops to 4 with re-validation on every hop.
-- **Payload Size Cap**: Enforces a strict 2MB maximum page download limit (`MAX_PAGE_BYTES`) to prevent denial-of-service memory exhaustion.
+- **Payload Size Cap**: Enforces a strict 2MB maximum page download limit (`MAX_PAGE_BYTES`) to prevent denial-of-service memory exhaustion. A feed is read whole, because its last item ends at the end of the document, so it gets a larger 8MB ceiling (`MAX_FEED_BYTES`); a publication may ship its entire archive in one feed, which the page ceiling would silently drop.
 
 ### 6. Provider-Configurable Curation & Semantic Ranking
 - Digest curation can use a configurable OpenAI-compatible chat endpoint, Anthropic, optional Gemini, or the built-in deterministic engine.

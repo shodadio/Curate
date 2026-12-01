@@ -9,7 +9,7 @@ import net from 'net';
 import path from 'path';
 import fs from 'fs';
 import { DEFAULT_FEEDS } from './src/defaultFeeds';
-import { MAX_PAGE_BYTES, MAX_REDIRECTS, BlockedUrlError, appendWithinByteLimit, assertPublicHttpUrl, guardedLookup } from './lib/ssrf';
+import { MAX_FEED_BYTES, MAX_PAGE_BYTES, MAX_REDIRECTS, BlockedUrlError, appendWithinByteLimit, assertPublicHttpUrl, guardedLookup } from './lib/ssrf';
 import { clientAddress, parseTrustedHops, type ProxyTrust } from './lib/clientAddress';
 import { DEFAULT_REPO, commitFromEnv, readBuildInfo } from './lib/buildInfo';
 import type { UpstreamReport } from './lib/upstream';
@@ -349,7 +349,7 @@ const recordGeminiUsage = (response: any) => {
 
 loadUsage();
 
-function requestOnce(url: URL, timeoutMs: number): Promise<{ redirectTo?: string; page?: PageResponse }> {
+function requestOnce(url: URL, timeoutMs: number, maxBytes: number = MAX_PAGE_BYTES): Promise<{ redirectTo?: string; page?: PageResponse }> {
   usageDelta({ outboundRequests: 1 });
   return new Promise((resolve, reject) => {
     const isHttps = url.protocol === 'https:';
@@ -385,10 +385,10 @@ function requestOnce(url: URL, timeoutMs: number): Promise<{ redirectTo?: string
         let tooLarge = false;
         res.on('data', (chunk: string) => {
           if (tooLarge) return;
-          const kept = appendWithinByteLimit(text, chunk, MAX_PAGE_BYTES);
+          const kept = appendWithinByteLimit(text, chunk, maxBytes);
           if (kept === null) {
             tooLarge = true;
-            reject(new Error(`Page response exceeded the ${MAX_PAGE_BYTES} byte limit.`));
+            reject(new Error(`Page response exceeded the ${maxBytes} byte limit.`));
             res.destroy();
             return;
           }
@@ -419,10 +419,10 @@ function requestOnce(url: URL, timeoutMs: number): Promise<{ redirectTo?: string
   });
 }
 
-async function fetchPublicPage(targetUrl: string, timeoutMs = 4500): Promise<PageResponse> {
+async function fetchPublicPage(targetUrl: string, timeoutMs = 4500, maxBytes: number = MAX_PAGE_BYTES): Promise<PageResponse> {
   let current = await assertPublicHttpUrl(targetUrl);
   for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
-    const result = await requestOnce(current, timeoutMs);
+    const result = await requestOnce(current, timeoutMs, maxBytes);
     if (result.page) return result.page;
     current = await assertPublicHttpUrl(result.redirectTo as string);
   }
@@ -1087,7 +1087,7 @@ async function startServer() {
   // cost one network read inside the cache window. The fetching itself lives in
   // lib/feedFetching.ts, where a test can hand it a fake page instead of a socket.
   const feedFetcher = createFeedFetcher({
-    fetchPage: (feedUrl, timeoutMs) => fetchPublicPage(feedUrl, timeoutMs),
+    fetchPage: (feedUrl, timeoutMs) => fetchPublicPage(feedUrl, timeoutMs, MAX_FEED_BYTES),
     // The directory's own blurb for a publication whose feed and page carry none.
     fallbackDescription: (url) => directorySummaryForSiteUrl(url),
     onFetch: () => usageDelta({ feedFetches: 1 }),
@@ -1319,7 +1319,7 @@ async function startServer() {
     let error: string | undefined;
     try {
       usageDelta({ feedFetches: 1 });
-      const feedPage = await fetchPublicPage(feedUrl, 6000);
+      const feedPage = await fetchPublicPage(feedUrl, 6000, MAX_FEED_BYTES);
       if (!feedPage.ok || !feedPage.text) throw new Error(`Feed responded with ${feedPage.status || 'no content'}`);
       description = parseFeedChannelDescription(feedPage.text);
 
@@ -2130,7 +2130,8 @@ CURATION RULES:
   });
 
   // Helper utilities for RSS discovery and HTML-to-RSS investigation
-  const fetchPageWithTimeout = (targetUrl: string, timeoutMs = 4500) => fetchPublicPage(targetUrl, timeoutMs);
+  const fetchPageWithTimeout = (targetUrl: string, timeoutMs = 4500, maxBytes: number = MAX_PAGE_BYTES) =>
+    fetchPublicPage(targetUrl, timeoutMs, maxBytes);
 
   const detectFeedFormat = (text: string, contentType: string): 'RSS 2.0' | 'Atom' | 'JSON Feed' | null => {
     const lowerCt = contentType.toLowerCase();
@@ -2276,7 +2277,7 @@ CURATION RULES:
 
     const probeFeedUrl = async (urlToTest: string) => {
       try {
-        const res = await fetchPageWithTimeout(urlToTest, 3500);
+        const res = await fetchPageWithTimeout(urlToTest, 3500, MAX_FEED_BYTES);
         if (!res.ok) return null;
         const format = detectFeedFormat(res.text, res.contentType);
         if (!format) return null;
