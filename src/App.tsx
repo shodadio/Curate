@@ -27,7 +27,7 @@ import type { DigestItem, DiscoveredSource, ReadingSignals, SemanticFeedbackItem
 import { LIST_PAGE_SIZE } from './paging';
 import { snapToDose } from '../lib/digestDose';
 import { DoseRow } from './components/DoseRow';
-import { displayFolder, normalizeCategoryLabels, sourceLabel } from '../lib/sourceLabels';
+import { displayFolder, normalizeCategoryLabels, sourceLabel, sourceLabelForItem } from '../lib/sourceLabels';
 import { SettingsSection } from './components/SettingsSection';
 import { SourceDescription } from './components/SourceDescription';
 import { SourceFeedLink } from './components/SourceFeedLink';
@@ -3417,6 +3417,9 @@ export default function App() {
     const actions = getCardActions(item.id);
     const isSaved = inSavedQueue || savedIds.includes(item.id);
     const byline = bylineLineFor(item);
+    // A saved card names the shelf its source goes by, so a reader can see why a search found
+    // the piece rather than having to look the publication up in Sources.
+    const label = inSavedQueue ? sourceLabelForItem(item, sources) : '';
     const status = actions.isReadThrough ? 'Read through' : actions.isClicked ? actions.openedLabel : '';
     const sourceIcon = getSourceAvatar(item.url);
 
@@ -3461,6 +3464,9 @@ export default function App() {
               )}
               {item.source}
             </span>
+            {inSavedQueue && (
+              <span className="text-[#6f675c]">· {label}</span>
+            )}
             {item.isOutOfBubble && (
               <span className="font-semibold text-[#8a5a24]">Outside your bubble</span>
             )}
