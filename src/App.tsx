@@ -28,7 +28,7 @@ import { LIST_PAGE_SIZE } from './paging';
 import { snapToDose } from '../lib/digestDose';
 import { DoseRow } from './components/DoseRow';
 import { displayFolder, normalizeCategoryLabels, sourceLabel } from '../lib/sourceLabels';
-import { savedItemLabel, sourceLabelsFor } from '../lib/savedQuery';
+import { sourceLabelFor, sourceLabelsFor } from '../lib/sourceLabels';
 import { SettingsSection } from './components/SettingsSection';
 import { SourceDescription } from './components/SourceDescription';
 import { SourceFeedLink } from './components/SourceFeedLink';
@@ -3411,10 +3411,10 @@ export default function App() {
     return { hasAnyAction, isReadThrough, isClicked, isVotedMore, isVotedLess, openedLabel };
   };
 
-  // One reading of the source list serves the Saved queue twice: the words each publication's
-  // pieces match in the search, and the one name a card shows for the publication. Building them
-  // together keeps a card from naming a shelf its own search cannot find.
-  const savedSourceLabels = sourceLabelsFor(sources);
+  // One reading of the source list serves every surface: the words a search matches each
+  // publication by, and the one name a card, an index row or the reader shows for it. Building
+  // them together keeps a card from naming a shelf its own search cannot find.
+  const sourceLabels = sourceLabelsFor(sources);
 
   // Every story outside the edition — the Feeds stream and the Saved queue — is set like the
   // edition's second reads: image, kicker, headline, standfirst and byline on rules, not in a
@@ -3423,9 +3423,9 @@ export default function App() {
     const actions = getCardActions(item.id);
     const isSaved = inSavedQueue || savedIds.includes(item.id);
     const byline = bylineLineFor(item);
-    // A saved card names the shelf its source goes by, so a reader can see why a search found
-    // the piece rather than having to look the publication up in Sources.
-    const label = savedItemLabel(item, savedSourceLabels);
+    // A card names the shelf its source goes by, so a reader can see how a piece is filed
+    // without looking the publication up in Sources.
+    const label = sourceLabelFor(item, sourceLabels);
     const status = actions.isReadThrough ? 'Read through' : actions.isClicked ? actions.openedLabel : '';
     const sourceIcon = getSourceAvatar(item.url);
 
@@ -4648,10 +4648,7 @@ export default function App() {
                     )}
                   </div>
                   <div className="reader-dim mt-1 text-[0.75rem] font-medium">
-                    {sourceLabel(
-                      readerSource?.folder ?? selectedArticle.folder,
-                      readerSource?.categories ?? selectedArticle.categories,
-                    )}
+                    {sourceLabelFor(selectedArticle, sourceLabels)}
                   </div>
                 </div>
               </div>
@@ -5325,7 +5322,7 @@ export default function App() {
                           <span className="font-semibold text-[#8a5a24]">Outside your bubble</span>
                         )}
                       </div>
-                      <span className="mt-0.5 block text-[#6f675c]">{savedItemLabel(leadStory, savedSourceLabels)}</span>
+                      <span className="mt-0.5 block text-[#6f675c]">{sourceLabelFor(leadStory, sourceLabels)}</span>
                     </div>
 
                     <h2 className="mt-3 font-serif text-[clamp(2rem,7.4vw,2.75rem)] font-semibold leading-[1.02] text-[#1c1a17]">
@@ -5418,7 +5415,7 @@ export default function App() {
                                   <span className="font-semibold text-[#8a5a24]">Outside your bubble</span>
                                 )}
                               </span>
-                              <span className="mt-0.5 block text-[#6f675c]">{savedItemLabel(item, savedSourceLabels)}</span>
+                              <span className="mt-0.5 block text-[#6f675c]">{sourceLabelFor(item, sourceLabels)}</span>
                             </span>
                             <span className="shrink-0 text-[#6f675c]">
                               {decodeEntities(publishDateLabel(item))}
@@ -5535,7 +5532,7 @@ export default function App() {
                                 allowed a second line and the standfirst stays whole. */}
                             <p className="mt-1 line-clamp-2 text-[0.875rem] leading-[1.55] text-[#6f675c]">
                               <span className="publication-title">{item.source}</span>
-                              <span className="whitespace-nowrap"> · {savedItemLabel(item, savedSourceLabels)}</span>
+                              <span className="whitespace-nowrap"> · {sourceLabelFor(item, sourceLabels)}</span>
                               {' — '}
                               {standfirst(item)}
                             </p>
@@ -5630,7 +5627,7 @@ export default function App() {
                               {/* The index is a list of one-line rows, so its label joins the
                                   metadata rather than taking a line of its own; the separator
                                   keeps it from reading as part of the date that follows. */}
-                              <span className="whitespace-nowrap">· {savedItemLabel(item, savedSourceLabels)}</span>
+                              <span className="whitespace-nowrap">· {sourceLabelFor(item, sourceLabels)}</span>
                               {[decodeEntities(publishDateLabel(item)), decodeEntities(item.readTime || '')].filter(Boolean).length > 0 && (
                                 <span>{[decodeEntities(publishDateLabel(item)), decodeEntities(item.readTime || '')].filter(Boolean).join(', ')}</span>
                               )}
@@ -5786,7 +5783,7 @@ export default function App() {
         {activeTab === 'saved' && (
           <SavedScreen
             items={savedDigestItems}
-            sourceLabels={savedSourceLabels}
+            sourceLabels={sourceLabels}
             staleCount={staleSavedCount}
             refreshProgress={linkRefreshProgress}
             onRefreshLinks={refreshSavedQueueLinks}

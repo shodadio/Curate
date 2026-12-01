@@ -2,6 +2,8 @@
 // the two rules that matter can be tested without rendering anything: which row a story belongs
 // to, and when a row already says what this read would say.
 
+import { sourceKey } from './sourceLabels';
+
 export interface SyncedSource {
   title: string;
   description?: string;
@@ -19,8 +21,6 @@ export interface FeedItemMetadata {
 
 // A second read inside a minute must not churn state or storage for an answer we already have.
 export const FRESH_SYNC_MS = 60 * 1000;
-
-const sourceKey = (title?: string): string => (title || '').trim().toLowerCase();
 
 // Returns the same array when nothing changed, so a quiet read does not look like an edit.
 export function applySourceMetadata<T extends SyncedSource>(

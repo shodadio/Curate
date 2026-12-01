@@ -2,7 +2,7 @@ import { type ReactNode } from 'react';
 import { Bookmark, RefreshCw, Search, Square } from 'lucide-react';
 
 import type { DigestItem } from '../types';
-import type { SourceLabels } from '../../lib/savedQuery';
+import type { SourceLabels } from '../../lib/sourceLabels';
 import { useSavedScreen } from './useSavedScreen';
 
 interface SavedScreenProps {
