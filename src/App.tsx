@@ -777,6 +777,9 @@ export default function App() {
   const digestRequestRef = React.useRef(0);
   // The request in flight, so a retry or a timeout can actually cancel it
   const digestAbortRef = React.useRef<AbortController | null>(null);
+  // A run the reader stopped is not a run that failed: its catch stays quiet, and its own
+  // finally does the tidying any finished run would.
+  const digestStoppedRef = React.useRef(false);
   // A "search for a new set" in flight owns the edition until it answers: a settings edit that
   // debounces into a build of its own must not cancel it and drop an ordinary edition in its
   // place, which is the previous cards all over again.
@@ -1820,6 +1823,7 @@ export default function App() {
       return;
     }
     const requestId = ++digestRequestRef.current;
+    digestStoppedRef.current = false;
     if (options?.fresh) freshRoundPendingRef.current = true;
     // A build replaces the one it cancelled, so the folio's word follows the request that is
     // actually running: fresh re-reads every feed, anything else only rebuilds the edition.
@@ -1908,7 +1912,7 @@ export default function App() {
         if (options?.fresh) showToast(refreshedEditionToast(outcome.items.length));
       }
     } catch {
-      if (requestId !== digestRequestRef.current) return;
+      if (digestStoppedRef.current || requestId !== digestRequestRef.current) return;
       // With stories already on screen a toast is enough; an empty screen needs a card that
       // stays put, because a passing message looks identical to "nothing to read today".
       const failure = digestTransportFailure(controller.signal.aborted);
@@ -1918,6 +1922,7 @@ export default function App() {
     } finally {
       window.clearTimeout(timeout);
       window.clearTimeout(slowHint);
+      digestStoppedRef.current = false;
       if (digestAbortRef.current === controller) digestAbortRef.current = null;
       if (requestId === digestRequestRef.current) {
         if (options?.fresh) {
@@ -1935,20 +1940,15 @@ export default function App() {
     }
   };
 
-  // A build the reader started can be stopped by the same control. The request is abandoned and
-  // the screen goes back to the edition already on it; orphaning the request first is what keeps
-  // its catch and finally from reporting the abort as a failed build.
+  // A build the reader started can be stopped by the same control. The run's own finally clears
+  // the spinner and the flags it set, so all this has to do is say the abort was wanted: the
+  // screen goes back to the edition already on it instead of reporting a failed build.
   const stopDigestBuild = () => {
-    const controller = digestAbortRef.current;
-    if (!controller) return;
-    digestRequestRef.current += 1;
-    controller.abort();
-    digestAbortRef.current = null;
-    freshRoundPendingRef.current = false;
+    if (!digestAbortRef.current) return;
+    // A setting that changed during the run waits no longer than the run did.
     deferredRebuildRef.current = false;
-    setLoadingDigest(false);
-    setFreshBuildRunning(false);
-    setDigestSlow(false);
+    digestStoppedRef.current = true;
+    digestAbortRef.current.abort();
     showToast('Stopped building the edition');
   };
 
