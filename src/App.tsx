@@ -3457,24 +3457,29 @@ export default function App() {
         )}
 
         <div className="flex items-baseline justify-between gap-3 text-[11px]">
-          <span className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1">
-            <span className="publication-title flex items-center gap-1.5">
-              {sourceIcon && (
-                <img
-                  src={sourceIcon}
-                  alt=""
-                  loading="lazy"
-                  className="h-4 w-4 shrink-0 rounded-[2px] object-cover"
-                  onError={(e) => { (e.currentTarget as HTMLElement).style.display = 'none'; }}
-                />
+          <span className="min-w-0">
+            <span className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1">
+              <span className="publication-title flex items-center gap-1.5">
+                {sourceIcon && (
+                  <img
+                    src={sourceIcon}
+                    alt=""
+                    loading="lazy"
+                    className="h-4 w-4 shrink-0 rounded-[2px] object-cover"
+                    onError={(e) => { (e.currentTarget as HTMLElement).style.display = 'none'; }}
+                  />
+                )}
+                {item.source}
+              </span>
+              {item.isOutOfBubble && (
+                <span className="font-semibold text-[#8a5a24]">Outside your bubble</span>
               )}
-              {item.source}
             </span>
+            {/* A long publication name pushes a label beside it onto a line of its own, where a
+                separator would read as a stray bullet; the label sits under the name instead, as
+                it does in the reader's masthead. */}
             {inSavedQueue && (
-              <span className="text-[#6f675c]">· {label}</span>
-            )}
-            {item.isOutOfBubble && (
-              <span className="font-semibold text-[#8a5a24]">Outside your bubble</span>
+              <span className="mt-0.5 block text-[#6f675c]">{label}</span>
             )}
           </span>
           <span className="shrink-0 text-[#6f675c]">{decodeEntities(publishDateLabel(item))}</span>
