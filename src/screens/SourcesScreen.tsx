@@ -695,13 +695,13 @@ Search for writers, publications, or topics. Curator checks whether each result 
                                     type="button"
                                     onClick={() => toggleSourceCategory(src.id, category)}
                                     aria-pressed={isSelected}
-                                    className={`inline-flex max-w-full items-center gap-1.5 rounded-full border px-3 py-2 text-xs leading-tight text-left transition ${
+                                    className={`inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-full border px-3 text-xs leading-tight text-left transition ${
                                       isSelected
                                         ? 'border-[#1c1a17] bg-[#1c1a17]/10 text-[#1c1a17] font-semibold'
                                         : 'border-[#ddd2bc] bg-[#ece4d1] text-[#3f3a33] hover:border-[#d3c7ae]'
                                     }`}
                                   >
-                                    {isSelected && <Check className="w-3 h-3 shrink-0" />}
+                                    {isSelected && <X className="w-3.5 h-3.5 shrink-0" aria-hidden />}
                                     <span className="min-w-0 break-words">{category}</span>
                                   </button>
                                 );
