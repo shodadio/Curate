@@ -2,11 +2,29 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  explainKeyFailure,
   parseModelJson,
   postAnthropicMessage,
   providerEndpoint,
   readOpenAIChatText,
 } from '../lib/providerAdapters.ts';
+
+test('a refused key is reported as refused, not as missing', () => {
+  const rejected = new Error('AI provider error: 401 {"error":{"message":"Authentication Fails"}}');
+  assert.match(explainKeyFailure('DeepSeek', rejected), /DeepSeek rejected the API key in Settings/);
+
+  const unfunded = new Error('AI provider error: 402 {"error":{"message":"Insufficient Balance"}}');
+  assert.match(explainKeyFailure('DeepSeek', unfunded), /no credit left/);
+
+  // A provider SDK error that carries the status on the object itself reads the same way.
+  assert.match(explainKeyFailure('Gemini', { status: 403 }), /Gemini rejected the API key in Settings/);
+  assert.match(explainKeyFailure('Gemini', { status: 429 }), /rate-limiting/);
+
+  // Anything else says the key was not used, and never asks the reader to add one.
+  const quiet = explainKeyFailure('DeepSeek', new Error('AI provider request timed out.'));
+  assert.match(quiet, /did not answer the search/);
+  assert.doesNotMatch(quiet, /add a key/i);
+});
 
 test('a provider route is added to a clean HTTPS base URL', () => {
   assert.equal(providerEndpoint('https://api.example.com/v1', 'chat/completions'), 'https://api.example.com/v1/chat/completions');

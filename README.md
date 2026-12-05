@@ -362,7 +362,7 @@ Feeds the reader already follows are left out, by host, so a search never offers
 }
 ```
 
-**Response:** `{ "results": [...], "aiAssisted": false, "discoveryVia": "directory", "webSearchQueries": [], "groundingLinks": [] }`. `discoveryVia` is `gemini`, `deepseek`, `apify` or `directory`. Each result carries `title`, `siteUrl`, `folder`, `summary`, `feedUrl`, `feedFormat`, `rssStatus` (`native`, `generatable`, `blocked`, `unavailable` or `unreachable`), `sampleTitles` and an `investigationNote`.
+**Response:** `{ "results": [...], "aiAssisted": false, "discoveryVia": "directory", "keyError": "", "webSearchQueries": [], "groundingLinks": [] }`. `keyError` stays empty unless a configured key was refused by its provider — a rejected key, an account out of credit — in which case it carries a sentence saying so, because a bad key must not read as a missing one. `discoveryVia` is `gemini`, `deepseek`, `apify` or `directory`. Each result carries `title`, `siteUrl`, `folder`, `summary`, `feedUrl`, `feedFormat`, `rssStatus` (`native`, `generatable`, `blocked`, `unavailable` or `unreachable`), `sampleTitles` and an `investigationNote`.
 
 ---
 

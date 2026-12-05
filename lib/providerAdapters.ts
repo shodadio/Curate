@@ -93,6 +93,32 @@ export const postProviderJson = (
 export const getProviderJson = (targetUrl: string, headers: Record<string, string>) =>
   requestProviderJson('GET', targetUrl, headers);
 
+// A search the reader's own key paid for came back as an error. The screen must not answer that
+// with "add a key": the key is there, and the provider refused it or the account behind it cannot
+// pay. These are the words for each case, so a bad key never looks like a missing one.
+function providerErrorStatus(error: unknown): number {
+  const direct = Number((error as any)?.status ?? (error as any)?.code);
+  if (Number.isFinite(direct) && direct >= 400 && direct < 600) return direct;
+  // Our own provider errors carry the status in their message: "AI provider error: 401 {...}".
+  const message = error instanceof Error ? error.message : String(error ?? '');
+  const match = message.match(/^AI provider error: (\d{3})/);
+  return match ? Number(match[1]) : 0;
+}
+
+export function explainKeyFailure(provider: string, error: unknown): string {
+  const status = providerErrorStatus(error);
+  if (status === 401 || status === 403) {
+    return `${provider} rejected the API key in Settings. Check that the key belongs to this provider and has not expired.`;
+  }
+  if (status === 402) {
+    return `${provider} says the account behind the API key in Settings has no credit left.`;
+  }
+  if (status === 429) {
+    return `${provider} is rate-limiting the API key in Settings, so this search was not run.`;
+  }
+  return `${provider} did not answer the search, so the API key in Settings was not used.`;
+}
+
 export function parseModelJson(text: string): any {
   const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
   const candidate = (fenced ? fenced[1] : text).trim();

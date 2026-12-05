@@ -62,6 +62,7 @@ import {
   type FeedSourceCandidate,
 } from './lib/requestBody';
 import {
+  explainKeyFailure,
   getProviderJson,
   parseModelJson,
   postAnthropicMessage,
@@ -2771,6 +2772,9 @@ Return a JSON array (wrapped in \`\`\`json ... \`\`\`) where each object has:
       // True when the directory knew the search but every publication it matched is already in the
       // reader's library, which needs saying: it is not the same as a search that found nothing.
       let allMatchesAlreadyFollowed = false;
+      // Set when the reader's own key was spent on a search and the provider refused it. The screen
+      // says so instead of asking for a key that is already configured.
+      let keySearchError = '';
 
       const isValidCandidate = (item: any) =>
         Boolean(item && typeof item.title === 'string' && typeof item.siteUrl === 'string');
@@ -2833,8 +2837,9 @@ Return a JSON array (wrapped in \`\`\`json ... \`\`\`) where each object has:
               }
             }
           }
-        } catch {
+        } catch (err: any) {
           if (cancellation.signal.aborted) return;
+          if (trimmedClientKey) keySearchError = explainKeyFailure('Gemini', err);
           console.warn('[Curator] Search grounding AI call unavailable, using curated directory.');
         }
       }
@@ -2874,6 +2879,7 @@ Return a JSON array (wrapped in \`\`\`json ... \`\`\`) where each object has:
           }
         } catch (err: any) {
           if (cancellation.signal.aborted) return;
+          keySearchError = explainKeyFailure('DeepSeek', err);
           console.warn('[Curator] DeepSeek search unavailable, trying the next way out:', err?.message || err);
         }
       }
@@ -2961,6 +2967,8 @@ Return a JSON array (wrapped in \`\`\`json ... \`\`\`) where each object has:
         // anything that reached the web is not the built-in directory.
         aiAssisted: discoveryVia !== 'directory',
         discoveryVia,
+        // Empty unless a configured key was refused, so the screen can tell the two apart.
+        keyError: keySearchError,
         allMatchesAlreadyFollowed,
         webSearchQueries,
         groundingLinks: groundingChunks.slice(0, 8),

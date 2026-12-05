@@ -989,6 +989,8 @@ export default function App() {
   const discoverAbortRef = React.useRef<AbortController | null>(null);
   const discoverRequestRef = React.useRef(0);
   const [discoverError, setDiscoverError] = useState<string | null>(null);
+  // A key that was configured and refused, as opposed to one that was never added.
+  const [discoverKeyError, setDiscoverKeyError] = useState<string | null>(null);
   const [discoverResults, setDiscoverResults] = useState<DiscoveredSource[]>([]);
   const [discoverGroundingLinks, setDiscoverGroundingLinks] = useState<Array<{ title: string; uri: string }>>([]);
   // Whether the last search reached Google or answered from Curator's own directory. The screen
@@ -2563,6 +2565,7 @@ export default function App() {
     setIsDiscovering(false);
     if (clearQuery) setDiscoverQuery('');
     setDiscoverError(null);
+    setDiscoverKeyError(null);
     setDiscoverResults([]);
     setDiscoverGroundingLinks([]);
     setDiscoverAiAssisted(null);
@@ -2583,6 +2586,7 @@ export default function App() {
     discoverAbortRef.current = controller;
     setIsDiscovering(true);
     setDiscoverError(null);
+    setDiscoverKeyError(null);
     setDiscoverResults([]);
     setDiscoverGroundingLinks([]);
     setDiscoverAiAssisted(null);
@@ -2608,12 +2612,14 @@ export default function App() {
       if (requestId !== discoverRequestRef.current) return;
       if (!res.ok) {
         setDiscoverError(data.error || 'Search failed.');
+        setDiscoverKeyError(null);
         setDiscoverResults([]);
         setDiscoverGroundingLinks([]);
         setDiscoverAiAssisted(null);
         setDiscoverAllInLibrary(false);
         return;
       }
+      setDiscoverKeyError(typeof data.keyError === 'string' && data.keyError ? data.keyError : null);
       setDiscoverResults(Array.isArray(data.results) ? data.results : []);
       setDiscoverGroundingLinks(Array.isArray(data.groundingLinks) ? data.groundingLinks : []);
       setDiscoverAiAssisted(typeof data.aiAssisted === 'boolean' ? data.aiAssisted : null);
@@ -2622,6 +2628,7 @@ export default function App() {
       if (requestId !== discoverRequestRef.current) return;
       if (!controller.signal.aborted) {
         setDiscoverError('Could not reach the search service.');
+        setDiscoverKeyError(null);
         setDiscoverResults([]);
         setDiscoverAiAssisted(null);
         setDiscoverAllInLibrary(false);
@@ -5910,6 +5917,7 @@ export default function App() {
             setDiscoverQuery={setDiscoverQuery}
             discoverResults={discoverResults}
             discoverError={discoverError}
+            discoverKeyError={discoverKeyError}
             discoverGroundingLinks={discoverGroundingLinks}
             discoverAiAssisted={discoverAiAssisted}
             discoverAllInLibrary={discoverAllInLibrary}

@@ -28,6 +28,8 @@ interface SourcesScreenProps {
   setDiscoverQuery: Dispatch<SetStateAction<string>>;
   discoverResults: DiscoveredSource[];
   discoverError: string | null;
+  // A configured key the provider refused, already in plain words.
+  discoverKeyError: string | null;
   discoverGroundingLinks: Array<{ title: string; uri: string }>;
   discoverAiAssisted: boolean | null;
   discoverAllInLibrary: boolean;
@@ -79,6 +81,7 @@ export function SourcesScreen({
   setDiscoverQuery,
   discoverResults,
   discoverError,
+  discoverKeyError,
   discoverGroundingLinks,
   discoverAiAssisted,
   discoverAllInLibrary,
@@ -356,17 +359,23 @@ Search for writers, publications, or topics. Curator checks whether each result 
               </div>
             )}
 
+            {discoverKeyError && (
+              <p className="text-xs text-[#6f675c] pb-1">{discoverKeyError}</p>
+            )}
+
             {hasSearchedSources && !isDiscovering && !discoverError && discoverResults.length === 0 && (
               <p className="text-xs text-[#6f675c] py-2">
                 {discoverAllInLibrary
                   ? 'Everything Curator matched for those terms is already in your library. Try a different subject.'
-                  : discoverAiAssisted === false
-                    ? 'Nothing in Curator’s built-in directory matches those terms. Add a Gemini or DeepSeek API key in Settings, or an Apify token on the server, to search the wider web.'
-                    : 'No matching publications found for those search terms. Try broader keywords.'}
+                  : discoverKeyError
+                    ? 'Nothing in Curator’s built-in directory matches those terms either. Fix the key above, or try a different subject.'
+                    : discoverAiAssisted === false
+                      ? 'Nothing in Curator’s built-in directory matches those terms. Add a Gemini or DeepSeek API key in Settings, or an Apify token on the server, to search the wider web.'
+                      : 'No matching publications found for those search terms. Try broader keywords.'}
               </p>
             )}
 
-            {discoverAiAssisted === false && discoverResults.length > 0 && (
+            {discoverAiAssisted === false && !discoverKeyError && discoverResults.length > 0 && (
               <p className="text-xs text-[#6f675c] pb-1">
                 Matched from Curator’s built-in directory. Add a Gemini or DeepSeek API key in Settings, or an Apify token on the server, to search the wider web.
               </p>
