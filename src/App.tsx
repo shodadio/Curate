@@ -51,6 +51,7 @@ import { applySourceMetadata as foldSourceMetadata } from '../lib/sourceSync';
 import { isDegenerateDescription } from '../lib/sourceMetadata';
 import { formatBytes, measureStorage, pruneArticleBodies, pruneReadingStats, type StorageReport } from '../lib/storageHealth';
 import { activeSources, resumeFeed } from '../lib/sourceRetirement';
+import { isRetiredFeed } from '../lib/retiredFeeds';
 import {
   REFRESH_ALL_TRANSPORT_TOAST,
   SINGLE_REFRESH_FAILED_TOAST,
@@ -343,23 +344,17 @@ export default function App() {
       status: 'active' as const,
     }));
 
-    // A few demo feeds shipped in early builds and were later retired. Drop those rows, and
-    // only those rows: treating one stale entry as "the whole list is junk" is what used to
-    // replace a tester's entire library with the single default feed.
-    const isRetiredDemoFeed = (feedUrl?: string) => {
-      const url = (feedUrl || '').toLowerCase();
-      return url.includes('pmresearcher') ||
-        url.includes('bhaskar.econ') ||
-        url.includes('worldhistory.com');
-    };
-
+    // Feeds the reader has retired — early demo rows, and the bundled Substack sources that
+    // answer with nothing. Drop those rows, and only those rows: treating one stale entry as
+    // "the whole list is junk" is what used to replace a tester's entire library with the
+    // single default feed.
     const saved = safeGetItem('curator_sources');
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
         if (!Array.isArray(parsed)) return defaultSources;
         const kept = parsed.filter((source: SourceItem) =>
-          source && typeof source === 'object' && !isRetiredDemoFeed(source.feedUrl)
+          source && typeof source === 'object' && !isRetiredFeed(source.feedUrl)
         );
         // An explicitly empty list is the reader's choice to start over; only a nonempty list
         // that contains nothing but retired demo feeds falls back to the starter subscriptions.
