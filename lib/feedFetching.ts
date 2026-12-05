@@ -43,6 +43,10 @@ export interface FeedFetchDeps {
   onWarn?: (message: string, error: unknown) => void;
 }
 
+// A publication's home or signed-in address answers with a web page, not a feed. Naming that
+// points at the fix — the feed address — instead of blaming the publication.
+const looksLikeWebPage = (text: string): boolean => /^\s*(?:<!doctype\s+html|<html\b)/i.test(text.slice(0, 512));
+
 const FEED_CACHE_TTL_MS = 5 * 60 * 1000;
 const PER_FEED_TIMEOUT_MS = 7000;
 // The cache is keyed by a caller-supplied address, so it is capped like the favicon and
@@ -163,7 +167,12 @@ export function createFeedFetcher(deps: FeedFetchDeps): FeedFetcher {
           });
           return { items: parsed };
         }
-        return { items: [], error: 'No readable articles in the feed' };
+        return {
+          items: [],
+          error: looksLikeWebPage(page.text)
+            ? 'That address is a web page, not a feed'
+            : 'No readable articles in the feed',
+        };
       }
       return { items: [], error: `Feed responded with ${page?.status ?? 'an error'}` };
     } catch (err: any) {

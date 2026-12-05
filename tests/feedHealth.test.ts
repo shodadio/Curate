@@ -36,6 +36,14 @@ test('an empty feed is called inactive and may be deleted', () => {
   assert.equal(failure.likelyDead, true);
 });
 
+test('an address that answers with a web page points at the feed address', () => {
+  const failure = explainFeedFailure('That address is a web page, not a feed');
+  assert.equal(failure.kind, 'invalid');
+  assert.equal(failure.likelyDead, false);
+  assert.match(failure.summary, /web page, not a feed/i);
+  assert.match(failure.suggestion, /\/feed/);
+});
+
 test('a malformed address may be deleted', () => {
   const failure = explainFeedFailure('Invalid feed URL format');
   assert.equal(failure.kind, 'invalid');

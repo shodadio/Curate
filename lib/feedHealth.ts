@@ -65,6 +65,15 @@ export function explainFeedFailure(reason?: string): FeedFailureExplanation {
     };
   }
 
+  if (/web page, not a feed/i.test(text)) {
+    return {
+      kind: 'invalid',
+      summary: 'That address is a web page, not a feed.',
+      suggestion: 'Use the publication\u2019s feed address instead \u2014 it usually ends in /feed.',
+      likelyDead: false,
+    };
+  }
+
   if (/no (?:readable|new) articles|returned no articles|no items|empty/i.test(text)) {
     return {
       kind: 'inactive',

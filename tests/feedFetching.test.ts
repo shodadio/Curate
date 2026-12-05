@@ -25,6 +25,20 @@ const build = (overrides: Partial<Parameters<typeof createFeedFetcher>[0]> = {})
   return { fetcher, calls, warnings, advance: (ms: number) => { clock += ms; } };
 };
 
+test('a web page is named as a web page rather than an empty feed', async () => {
+  const { fetcher } = build({
+    fetchPage: async () => page('<!doctype html><html><body><h1>Sign in to continue</h1></body></html>'),
+  });
+  const result = await fetcher.fetchFeed('https://example.com/account/feed', 'Example', 'General');
+  assert.equal(result.error, 'That address is a web page, not a feed');
+});
+
+test('a feed that answers with no stories is still reported as empty', async () => {
+  const { fetcher } = build({ fetchPage: async () => page(rss('')) });
+  const result = await fetcher.fetchFeed('https://example.com/feed', 'Example', 'General');
+  assert.equal(result.error, 'No readable articles in the feed');
+});
+
 test('a read feed is cached, so a second request inside the window costs no fetch', async () => {
   const { fetcher, calls, advance } = build();
   const first = await fetcher.fetchFeed('https://example.com/feed', 'Example', 'General');
