@@ -110,6 +110,10 @@ export function parseResolveFeedBody(value: unknown): ResolveFeedBody {
 export interface DiscoverSourcesBody {
   query: string;
   apiKey: string;
+  // Which provider the key belongs to, and where it points: an OpenAI-compatible key can search the
+  // web (DeepSeek) instead of being spent on a Google call that would reject it.
+  provider: string;
+  baseUrl: string;
   // The reader's library addresses, sent only so a search never offers what is already followed.
   existing: string[];
 }
@@ -119,6 +123,8 @@ export function parseDiscoverSourcesBody(value: unknown): DiscoverSourcesBody {
   return {
     query: readString(body.query, 300),
     apiKey: readString(body.apiKey, 4000),
+    provider: readString(body.provider, 40),
+    baseUrl: readString(body.baseUrl, 2048),
     existing: readStringList(body.existing, 500, 2048),
   };
 }

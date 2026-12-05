@@ -41,7 +41,9 @@ import { buildReadableDigest } from './lib/digestAvailability';
 import { legacyStoryIdFor, storyIdFor } from './lib/storyId';
 import { deduplicateFeedArticles } from './lib/feedDeduplication';
 import { findVideoEmbed, videoEmbedFromUrl, type VideoEmbed } from './lib/videoEmbed';
-import { apifyCandidatesFromDataset, apifySearchInput, apifySearchUrl } from './lib/apifySearch';
+import { apifySearchInput, apifySearchUrl } from './lib/apifySearch';
+import { webSearchCandidates } from './lib/webSearchCandidates';
+import { deepseekCandidatesFromResults, deepseekSearchInput, deepseekSearchUrl, isDeepSeekBaseUrl } from './lib/deepseekSearch';
 import { normalizeModelCatalog } from './lib/modelCatalog';
 import { applePodcastFeedUrl, commonFeedPathCandidates, ensureHttpProtocol, extractAlternateFeedsFromHtml, podcastSeriesName, samePodcastName } from './lib/feedDiscovery';
 import { createFeedFetcher, type FeedValidators } from './lib/feedFetching';
@@ -133,6 +135,9 @@ function takeApifySearchAllowance(now = Date.now()): boolean {
 // measured 70 seconds end to end, where a warm one is far shorter. The socket waits longer than
 // the usual provider call for that reason, and a run that misses it falls back to the directory.
 const APIFY_SEARCH_TIMEOUT_MS = 75_000;
+// DeepSeek's Search API answers from its own index rather than starting a scraper, so it is held to
+// the time a search should take rather than the minute Apify may spend warming up.
+const DEEPSEEK_SEARCH_TIMEOUT_MS = 20_000;
 
 function rateLimit(scope: string, limit: number, windowMs = RATE_WINDOW_MS) {
   return (req: express.Request, res: express.Response, next: express.NextFunction) => {
@@ -2704,7 +2709,7 @@ CURATION RULES:
     });
 
     try {
-      const { query, apiKey: clientApiKey, existing } = parseDiscoverSourcesBody(req.body);
+      const { query, apiKey: clientApiKey, provider: clientProvider, baseUrl: clientBaseUrl, existing } = parseDiscoverSourcesBody(req.body);
       if (!query) {
         return res.status(400).json({ error: 'Search terms are required.' });
       }
@@ -2726,11 +2731,18 @@ CURATION RULES:
 
       const trimmedClientKey = clientApiKey;
 
+      // A Gemini key is only a Gemini key. The same field carries whatever key the reader configured,
+      // so an OpenAI-compatible one (DeepSeek, say) is searched with below instead of being spent on
+      // a Google call that would reject it.
+      const keyBelongsToGemini = clientProvider === '' || clientProvider === 'gemini';
+
       // Only a caller-supplied key may spend on discovery: this route is public and every
       // grounded search bills the key it runs on. The operator's key is opt-in via
       // ALLOW_SERVER_KEY=1; without a key the curated directory answers instead.
       const discoveryAi = trimmedClientKey
-        ? new GoogleGenAI({ apiKey: trimmedClientKey, httpOptions: { headers: { 'User-Agent': 'aistudio-build' } } })
+        ? keyBelongsToGemini
+          ? new GoogleGenAI({ apiKey: trimmedClientKey, httpOptions: { headers: { 'User-Agent': 'aistudio-build' } } })
+          : null
         : ALLOW_SERVER_KEY
           ? ai
           : null;
@@ -2828,12 +2840,46 @@ Return a JSON array (wrapped in \`\`\`json ... \`\`\`) where each object has:
       }
       if (cancellation.signal.aborted) return;
 
-      // Which search answered, so the screen can say so: a grounded Gemini call, Apify's Google
-      // Search actor, or the built-in directory.
-      let discoveryVia: 'gemini' | 'apify' | 'directory' =
+      // Which search answered, so the screen can say so: a grounded Gemini call, DeepSeek's Search
+      // API, Apify's Google Search actor, or the built-in directory.
+      let discoveryVia: 'gemini' | 'deepseek' | 'apify' | 'directory' =
         discoveryAi && parsedCandidates.length > 0 ? 'gemini' : 'directory';
 
-      // Apify's Google Search actor is the second way out to the open web. It needs no key from
+      // The reader's own OpenAI-compatible key can search the web too. DeepSeek's Search API takes
+      // the same bearer token as its chat models, so a library already writing digests with DeepSeek
+      // discovers publications with no second key and nothing for the deployment to pay for. It
+      // answers with scored pages rather than model prose, so it runs before anything reaches Apify.
+      if (
+        parsedCandidates.length === 0 &&
+        clientProvider === 'openai-compatible' &&
+        trimmedClientKey &&
+        isDeepSeekBaseUrl(clientBaseUrl)
+      ) {
+        try {
+          const results = await postProviderJson(
+            deepseekSearchUrl(clientBaseUrl),
+            { Authorization: `Bearer ${trimmedClientKey}` },
+            deepseekSearchInput(query),
+            DEEPSEEK_SEARCH_TIMEOUT_MS,
+            cancellation.signal,
+          );
+          const found = deepseekCandidatesFromResults(results);
+          if (found.length > 0) {
+            parsedCandidates = found.map(candidate => ({
+              ...candidate,
+              folder: query.trim().slice(0, 24),
+            }));
+            discoveryVia = 'deepseek';
+            webSearchQueries = [query.trim()];
+          }
+        } catch (err: any) {
+          if (cancellation.signal.aborted) return;
+          console.warn('[Curator] DeepSeek search unavailable, trying the next way out:', err?.message || err);
+        }
+      }
+      if (cancellation.signal.aborted) return;
+
+      // Apify's Google Search actor is the next way out to the open web. It needs no key from
       // the reader — the deployment owns the token — and it answers with the same kind of
       // candidate (a publication and a sentence about it), so the RSS investigation below is
       // unchanged. It runs only when nothing cheaper already answered, and only while the day's
@@ -2848,7 +2894,7 @@ Return a JSON array (wrapped in \`\`\`json ... \`\`\`) where each object has:
             APIFY_SEARCH_TIMEOUT_MS,
             cancellation.signal,
           );
-          const found = apifyCandidatesFromDataset(dataset);
+          const found = webSearchCandidates(dataset);
           if (found.length > 0) {
             parsedCandidates = found.map(candidate => ({
               ...candidate,

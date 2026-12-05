@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 
 import {
   APIFY_SEARCH_ACTOR,
-  apifyCandidatesFromDataset,
   apifySearchInput,
   apifySearchUrl,
 } from '../lib/apifySearch.ts';
+import { webSearchCandidates } from '../lib/webSearchCandidates.ts';
 
 test('the search input carries the trimmed query and one page of results', () => {
   assert.deepEqual(apifySearchInput('  Byzantine history '), {
@@ -22,7 +22,7 @@ test('the search URL names the actor and keeps the token out of the path', () =>
 });
 
 test('a database record is turned into one candidate per publication', () => {
-  const candidates = apifyCandidatesFromDataset([
+  const candidates = webSearchCandidates([
     {
       searchQuery: 'byzantine history',
       organicResults: [
@@ -44,7 +44,7 @@ test('a database record is turned into one candidate per publication', () => {
 });
 
 test('profiles, threads and reference pages are never offered as publications', () => {
-  const candidates = apifyCandidatesFromDataset([
+  const candidates = webSearchCandidates([
     {
       organicResults: [
         { title: 'r/byzantium', url: 'https://www.reddit.com/r/byzantium' },
@@ -59,7 +59,7 @@ test('profiles, threads and reference pages are never offered as publications', 
 });
 
 test('a result without a usable address is skipped, not guessed at', () => {
-  const candidates = apifyCandidatesFromDataset([
+  const candidates = webSearchCandidates([
     {
       organicResults: [
         { title: 'No address' },
@@ -74,12 +74,12 @@ test('a result without a usable address is skipped, not guessed at', () => {
 });
 
 test('a result with no title falls back to its host', () => {
-  const candidates = apifyCandidatesFromDataset([{ organicResults: [{ url: 'https://www.notitle.example/thing' }] }]);
+  const candidates = webSearchCandidates([{ organicResults: [{ url: 'https://www.notitle.example/thing' }] }]);
   assert.equal(candidates[0].title, 'notitle.example');
 });
 
 test('a flat dataset of results is read the same way', () => {
-  const candidates = apifyCandidatesFromDataset([
+  const candidates = webSearchCandidates([
     { url: 'https://flat.example/post', title: 'Flat', snippet: 'A writer on things.' },
   ]);
 
@@ -89,8 +89,8 @@ test('a flat dataset of results is read the same way', () => {
 });
 
 test('anything that is not a dataset answers with nothing', () => {
-  assert.deepEqual(apifyCandidatesFromDataset({ items: [] }), []);
-  assert.deepEqual(apifyCandidatesFromDataset(null), []);
+  assert.deepEqual(webSearchCandidates({ items: [] }), []);
+  assert.deepEqual(webSearchCandidates(null), []);
 });
 
 test('the candidate list stops at the limit the screen shows', () => {
@@ -99,5 +99,5 @@ test('the candidate list stops at the limit the screen shows', () => {
     url: `https://publication${index}.example/post`,
   }));
 
-  assert.equal(apifyCandidatesFromDataset([{ organicResults }], 6).length, 6);
+  assert.equal(webSearchCandidates([{ organicResults }], 6).length, 6);
 });

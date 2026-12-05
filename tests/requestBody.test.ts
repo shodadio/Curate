@@ -171,17 +171,27 @@ test('an address to resolve is trimmed and capped before it is probed', () => {
   assert.deepEqual(parseResolveFeedBody({}), { url: '' });
 });
 
-test('a discovery request takes its terms, its key and the library it must not repeat', () => {
+test('a discovery request takes its terms, its key, its provider and the library it must not repeat', () => {
   assert.deepEqual(parseDiscoverSourcesBody({
     query: ' philosophy ',
     apiKey: ' key ',
+    provider: ' openai-compatible ',
+    baseUrl: ' https://api.deepseek.com ',
     existing: [' https://a.example/feed ', 7, 'https://b.example/feed'],
   }), {
     query: 'philosophy',
     apiKey: 'key',
+    provider: 'openai-compatible',
+    baseUrl: 'https://api.deepseek.com',
     existing: ['https://a.example/feed', 'https://b.example/feed'],
   });
-  assert.deepEqual(parseDiscoverSourcesBody({}), { query: '', apiKey: '', existing: [] });
+  assert.deepEqual(parseDiscoverSourcesBody({}), {
+    query: '',
+    apiKey: '',
+    provider: '',
+    baseUrl: '',
+    existing: [],
+  });
 });
 
 test('a source list is trimmed, capped and refused when it is not a list', () => {

@@ -2592,8 +2592,16 @@ export default function App() {
       const res = await fetch('/api/discover-sources', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        // The library goes along with the search so the same feeds are never offered again.
-        body: JSON.stringify({ query: q, apiKey: customApiKey, existing: sources.map(s => s.feedUrl) }),
+        // The library goes along with the search so the same feeds are never offered again, and
+        // the configured provider travels with its key so the server spends it where it belongs:
+        // a DeepSeek key searches the web rather than being handed to Google.
+        body: JSON.stringify({
+          query: q,
+          apiKey: customApiKey,
+          provider: aiProvider,
+          baseUrl: aiBaseUrl,
+          existing: sources.map(s => s.feedUrl),
+        }),
         signal: controller.signal,
       });
       const data = await res.json().catch(() => ({}));
