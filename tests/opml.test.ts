@@ -179,6 +179,18 @@ test('nested folders restore the parent folder after a child closes', () => {
   assert.deepEqual(sources.map(source => source.folder), ['Child', 'Parent']);
 });
 
+test('a feed written with a closing tag does not take its folder with it', () => {
+  const { sources } = parseOpmlText(wrap(`
+    <outline text="Tech">
+      <outline type="rss" text="Paired" xmlUrl="https://paired.example/feed"></outline>
+      <outline type="rss" text="Next" xmlUrl="https://next.example/feed"/>
+    </outline>
+    <outline text="Design">
+      <outline type="rss" text="After" xmlUrl="https://after.example/feed"/>
+    </outline>`));
+  assert.deepEqual(sources.map(source => source.folder), ['Tech', 'Tech', 'Design']);
+});
+
 test('parses a flat subscription list exported by other readers', () => {
   const { sources } = parseOpmlText(wrap(`
     <outline type="rss" text="Feedly style" title="Feedly style" xmlUrl="https://a.example/feed" htmlUrl="https://a.example"/>

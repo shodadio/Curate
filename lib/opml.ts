@@ -173,13 +173,16 @@ export function parseOpmlText(opmlText: string): OpmlParseResult {
   const failures: OpmlFailure[] = [];
   const seenUrls = new Set<string>();
   const folderStack: string[] = [];
+  // Only a container outline opens a folder, but every open outline has a closing tag. A feed
+  // written as `<outline …></outline>` must not close the folder it sits in.
+  const openOutlines: boolean[] = [];
   let foundAnyOutline = false;
 
   for (const tag of scanOutlineTags(opmlText)) {
     foundAnyOutline = true;
 
     if (tag.startsWith('</')) {
-      if (folderStack.length > 0) folderStack.pop();
+      if (openOutlines.pop()) folderStack.pop();
       continue;
     }
 
@@ -187,6 +190,8 @@ export function parseOpmlText(opmlText: string): OpmlParseResult {
     const xmlUrl = attributes.get('xmlurl');
     const title = cleanText(attributes.get('title') || attributes.get('text') || '');
     const isSelfClosing = /\/>$/.test(tag);
+    // Well-formed markup closes every non-self-closing outline, feed or folder alike.
+    if (!isSelfClosing) openOutlines.push(false);
 
     if (xmlUrl === undefined) {
       if (isSelfClosing) {
@@ -201,6 +206,7 @@ export function parseOpmlText(opmlText: string): OpmlParseResult {
           ? folderStack[folderStack.length - 1] || 'Uncategorized'
           : title,
       );
+      openOutlines[openOutlines.length - 1] = true;
       continue;
     }
 
