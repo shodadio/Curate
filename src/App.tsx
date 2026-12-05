@@ -29,7 +29,7 @@ import { snapToDose } from '../lib/digestDose';
 import { DoseRow } from './components/DoseRow';
 import { displayFolder, normalizeCategoryLabels, sourceLabel } from '../lib/sourceLabels';
 import { sourceLabelFor, sourceLabelsFor } from '../lib/sourceLabels';
-import { readFeedsInBatches, type ImportReadOutcome, type ImportReadResult } from '../lib/importReading';
+import { importReadFailureReason, readFeedsInBatches, type ImportReadOutcome, type ImportReadResult } from '../lib/importReading';
 import { SettingsSection } from './components/SettingsSection';
 import { SourceDescription } from './components/SourceDescription';
 import { SourceFeedLink } from './components/SourceFeedLink';
@@ -2413,12 +2413,15 @@ export default function App() {
         });
         const data = await res.json().catch(() => null);
         if (!res.ok || !Array.isArray(data?.results)) {
-          throw new Error(data?.error || `The import stopped at HTTP ${res.status}.`);
+          // A host that restarted answers with its own page, so the message is made here: the
+          // batch is read again once, and its feeds are named if it still does not answer.
+          throw new Error(importReadFailureReason(res.status, data?.error));
         }
         return data.results as ImportReadResult[];
       }, setImportProgress);
     } catch (error: any) {
-      // The file stays confirmed, so trying again does not mean finding it a second time.
+      // A batch that fails is kept as unread inside the outcome, so this is the rare case of the
+      // loop itself failing. The file stays confirmed, so trying again finds it a second time.
       setImportError(error?.message || 'The import stopped while reading feeds. Try again.');
       return;
     } finally {

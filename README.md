@@ -380,7 +380,7 @@ Parses an uploaded `.opml` or `.xml` file and converts it into structured `Sourc
 ---
 
 ### `POST /api/parse-opml/read`
-Reads one batch of an import's feeds and reports which answered with stories, holding an import to the same standard as adding a feed by hand. The reader sends the addresses from `POST /api/parse-opml` in batches and shows progress as each batch answers; inside a batch the reads run a few at a time.
+Reads one batch of an import's feeds and reports which answered with stories, holding an import to the same standard as adding a feed by hand. The reader sends the addresses from `POST /api/parse-opml` in batches and shows progress as each batch answers; inside a batch the reads run a few at a time. A batch that does not answer at all is read again once, and if it still fails its feeds are reported unread with everything already read kept, so a host restarting mid-import costs one batch rather than the whole file.
 
 **Request Body:**
 ```json
