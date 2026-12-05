@@ -40,6 +40,7 @@
   - [`POST /api/resolve-feed`](#post-apiresolve-feed)
   - [`POST /api/discover-sources`](#post-apidiscover-sources)
   - [`POST /api/parse-opml`](#post-apiparse-opml)
+  - [`POST /api/parse-opml/read`](#post-apiparse-opmlread)
   - [`POST /api/test-provider`](#post-apitest-provider)
   - [`POST /api/list-models`](#post-apilist-models)
   - [`GET /api/generated-feed`](#get-apigenerated-feed)
@@ -192,7 +193,7 @@ Curator is built as a unified full-stack web application with Vite middlewares r
 
 ## API Reference
 
-Every endpoint lives on the same Express server, so there is no separate API host or CORS setup. Routes that fetch feeds or reach an AI provider are rate-limited in memory per client per minute (30 for `/api/curate`, 6 for `/api/discover-sources` and `/api/parse-opml`, and so on); over the limit they answer `429` with a `Retry-After` header. "Per client" means the requesting address, which is only the real visitor when `TRUST_PROXY=1` is set behind your proxy — see [Environment Variables](#environment-variables).
+Every endpoint lives on the same Express server, so there is no separate API host or CORS setup. Routes that fetch feeds or reach an AI provider are rate-limited in memory per client per minute (30 for `/api/curate`, 6 for `/api/discover-sources` and `/api/parse-opml`, 120 for `/api/parse-opml/read`, and so on); over the limit they answer `429` with a `Retry-After` header. "Per client" means the requesting address, which is only the real visitor when `TRUST_PROXY=1` is set behind your proxy — see [Environment Variables](#environment-variables).
 
 ### `POST /api/curate`
 Accepts a list of sources, item count target (3–15), and optional topic preference adjustments. Gathers recent feed entries and returns ranked, summarized digest articles with an "Out of the Bubble" pick.
@@ -364,7 +365,7 @@ Feeds the reader already follows are left out, by host, so a search never offers
 ---
 
 ### `POST /api/parse-opml`
-Parses an uploaded `.opml` or `.xml` file and converts it into structured `SourceItem` objects categorized by folder. It also reads every new feed in the file, so an import is held to the same standard as adding a feed by hand: only addresses that answered with stories come back as sources, and any the reader refused are returned in `unread` with the reason instead of being added.
+Parses an uploaded `.opml` or `.xml` file and converts it into structured `SourceItem` objects categorized by folder. It answers as soon as the file is parsed: the feeds themselves are read by `POST /api/parse-opml/read` below, a batch at a time, so a large file never becomes one request long enough for a host's timeout to cut off.
 
 **Request Body:**
 ```json
@@ -374,7 +375,21 @@ Parses an uploaded `.opml` or `.xml` file and converts it into structured `Sourc
 }
 ```
 
-**Response:** `{ "success": true, "sources": [...], "unread": [{ "title": "...", "feedUrl": "...", "reason": "..." }], "duplicates": 0, "failures": [...] }`. `duplicates` counts outlines whose address the reader already had, so they are not fetched again. A file of any size is read in full, a few feeds at a time; nothing is added until all of it has been answered for.
+**Response:** `{ "sources": [...], "duplicates": 0, "failures": [...] }`. Each source carries `title`, `feedUrl`, `folder`, `categories` and `status`; `failures` lists outlines that could not become a feed, by title and reason. `duplicates` counts outlines whose address the reader already had, and those are left out of `sources`.
+
+---
+
+### `POST /api/parse-opml/read`
+Reads one batch of an import's feeds and reports which answered with stories, holding an import to the same standard as adding a feed by hand. The reader sends the addresses from `POST /api/parse-opml` in batches and shows progress as each batch answers; inside a batch the reads run a few at a time.
+
+**Request Body:**
+```json
+{
+  "feeds": ["https://marginalrevolution.com/feed", "https://stratechery.com/feed"]
+}
+```
+
+**Response:** `{ "results": [{ "feedUrl": "...", "ok": true }, { "feedUrl": "...", "ok": false, "reason": "Feed responded with 404" }] }`. More than 20 addresses in one request is refused with `400`.
 
 ---
 

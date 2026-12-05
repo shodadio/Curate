@@ -29,6 +29,7 @@ import { snapToDose } from '../lib/digestDose';
 import { DoseRow } from './components/DoseRow';
 import { displayFolder, normalizeCategoryLabels, sourceLabel } from '../lib/sourceLabels';
 import { sourceLabelFor, sourceLabelsFor } from '../lib/sourceLabels';
+import { readFeedsInBatches, type ImportReadOutcome, type ImportReadResult } from '../lib/importReading';
 import { SettingsSection } from './components/SettingsSection';
 import { SourceDescription } from './components/SourceDescription';
 import { SourceFeedLink } from './components/SourceFeedLink';
@@ -966,10 +967,11 @@ export default function App() {
   // A file that would land on top of an existing list is confirmed in the modal first.
   const [pendingImport, setPendingImport] = useState<{
     sources: SourceItem[];
-    unread: Array<{ title: string; feedUrl: string; reason: string }>;
     failures: Array<{ title: string; reason: string }>;
     duplicates: number;
   } | null>(null);
+  // Reading a file's feeds happens a batch per request, so the dialog can say how far it has got.
+  const [importProgress, setImportProgress] = useState<{ done: number; total: number } | null>(null);
   const [importResult, setImportResult] = useState<{
     totalImported: number;
     duplicates?: number;
@@ -2390,33 +2392,67 @@ export default function App() {
     );
   };
 
-  // What a confirmed file will add. The server reads the file once, so confirming never uploads
-  // it again and never spends a second read of every feed in it.
-  const applyParsedImport = (parsed: {
+  // What a confirmed file will add. The file is parsed once; its feeds are then read a batch per
+  // request, so a long import reports progress instead of waiting on one request that a host's
+  // timeout could cut off. The server already left out the feeds the reader follows.
+  const applyParsedImport = async (parsed: {
     sources: SourceItem[];
-    unread: Array<{ title: string; feedUrl: string; reason: string }>;
     failures: Array<{ title: string; reason: string }>;
     duplicates: number;
   }) => {
-    // The server already left out the feeds the reader follows, so everything here is new.
-    const added: SourceItem[] = parsed.sources.map((source, index) => ({
-      ...source,
-      id: `src_${Date.now()}_${index}_${Math.random().toString(36).slice(2, 6)}`,
-      categories: normalizeCategoryLabels(source.categories, source.folder),
+    const sourceByUrl = new Map(parsed.sources.map(source => [source.feedUrl, source]));
+    setIsImportingOpml(true);
+    if (parsed.sources.length > 0) setImportProgress({ done: 0, total: parsed.sources.length });
+    let outcome: ImportReadOutcome;
+    try {
+      outcome = await readFeedsInBatches(parsed.sources, async feedUrls => {
+        const res = await fetch('/api/parse-opml/read', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ feeds: feedUrls }),
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !Array.isArray(data?.results)) {
+          throw new Error(data?.error || `The import stopped at HTTP ${res.status}.`);
+        }
+        return data.results as ImportReadResult[];
+      }, setImportProgress);
+    } catch (error: any) {
+      // The file stays confirmed, so trying again does not mean finding it a second time.
+      setImportError(error?.message || 'The import stopped while reading feeds. Try again.');
+      return;
+    } finally {
+      setImportProgress(null);
+      setIsImportingOpml(false);
+    }
+
+    const added: SourceItem[] = outcome.readable
+      .map(feedUrl => sourceByUrl.get(feedUrl))
+      .filter((source): source is SourceItem => Boolean(source))
+      .map((source, index) => ({
+        ...source,
+        id: `src_${Date.now()}_${index}_${Math.random().toString(36).slice(2, 6)}`,
+        categories: normalizeCategoryLabels(source.categories, source.folder),
+      }));
+    const unread = outcome.unread.map(entry => ({
+      title: sourceByUrl.get(entry.feedUrl)?.title || entry.feedUrl,
+      feedUrl: entry.feedUrl,
+      reason: entry.reason,
     }));
     if (added.length > 0) setSources(prev => [...added, ...prev]);
+    setPendingImport(null);
     setImportResult({
       totalImported: added.length,
       duplicates: parsed.duplicates,
-      unread: parsed.unread,
+      unread,
       failures: parsed.failures,
     });
     showToast(
       added.length === 0
-        ? parsed.unread.length > 0
-          ? `No feeds added — ${parsed.unread.length} could not be read`
+        ? unread.length > 0
+          ? `No feeds added — ${unread.length} could not be read`
           : `No new feeds — ${parsed.duplicates === 1 ? 'the only feed in that file is' : `all ${parsed.duplicates} feeds are`} already in your list`
-        : `Added ${added.length} ${added.length === 1 ? 'feed' : 'feeds'}${parsed.duplicates > 0 ? ` · ${parsed.duplicates} already in your list` : ''}${parsed.unread.length > 0 ? ` · ${parsed.unread.length} could not be read` : ''}`
+        : `Added ${added.length} ${added.length === 1 ? 'feed' : 'feeds'}${parsed.duplicates > 0 ? ` · ${parsed.duplicates} already in your list` : ''}${unread.length > 0 ? ` · ${unread.length} could not be read` : ''}`
     );
   };
 
@@ -2426,6 +2462,7 @@ export default function App() {
     setImportError(null);
     setImportResult(null);
     setPendingImport(null);
+    setImportProgress(null);
     try {
       const res = await fetch('/api/parse-opml', {
         method: 'POST',
@@ -2453,21 +2490,25 @@ export default function App() {
             : data?.error || `Could not parse subscription file (HTTP ${res.status}).`);
         return;
       }
-      if (!data || !Array.isArray(data.sources) || !Array.isArray(data.failures)) {
+      if (!data || data.success !== true || data.freshSources !== true) {
+        // An older server reads every feed inside this one request; taking its sources would add
+        // feeds it never proved. The reader has to be the same version as the server here.
+        setImportError('This import needs the latest version of Curator. Reload the page and try again.');
+        return;
+      }
+      if (!Array.isArray(data.sources) || !Array.isArray(data.failures)) {
         setImportError('The OPML import service returned an invalid response. Please try again.');
         return;
       }
       const parsed = {
-        // The server returned only the feeds it read; whatever it refused comes back in `unread`
-        // and is reported here instead of being added.
+        // The file is parsed; its feeds are read below, a batch at a time.
         sources: data.sources as SourceItem[],
-        unread: (Array.isArray(data.unread) ? data.unread : []) as Array<{ title: string; feedUrl: string; reason: string }>,
         failures: data.failures as Array<{ title: string; reason: string }>,
         duplicates: Number(data.duplicates) || 0,
       };
       if (parsed.sources.length === 0) {
         // Nothing to add, so there is nothing to confirm.
-        applyParsedImport(parsed);
+        await applyParsedImport(parsed);
         return;
       }
       // Importing merges, so an existing list is never replaced — but say so before the first file.
@@ -2475,7 +2516,7 @@ export default function App() {
         setPendingImport(parsed);
         return;
       }
-      applyParsedImport(parsed);
+      await applyParsedImport(parsed);
     } catch (e) {
       setImportError('Unable to reach the OPML import service. Please try again.');
     } finally {
@@ -2484,10 +2525,13 @@ export default function App() {
   };
 
   const handleImportOPML = async () => {
+    if (isImportingOpml) return;
     await processOpmlText(importText);
   };
 
   const handleOpmlFileSelected = async (file: File) => {
+    // One import at a time: a second file would share the progress and the busy state.
+    if (isImportingOpml) return;
     setImportFileName(file.name);
     setImportError(null);
     // A 20 MB export in a controlled textarea freezes the field, and the server refuses the
@@ -2510,6 +2554,7 @@ export default function App() {
     setImportResult(null);
     setImportFileName(null);
     setPendingImport(null);
+    setImportProgress(null);
     setShowImportModal(true);
   };
 
@@ -6588,9 +6633,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => {
-                      const parsed = pendingImport;
-                      setPendingImport(null);
-                      applyParsedImport(parsed);
+                      void applyParsedImport(pendingImport);
                     }}
                     className="min-h-11 rounded-xl bg-[#1c1a17] px-3 font-semibold text-[#f6f1e7] transition hover:bg-[#3a352d]"
                   >
@@ -6603,6 +6646,30 @@ export default function App() {
                   >
                     Cancel
                   </button>
+                </div>
+              </div>
+            )}
+
+            {importProgress && (
+              <div className="p-3.5 rounded-xl bg-[#ece4d1] border border-[#c9bc9f] text-[#1c1a17] text-xs space-y-2">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="font-medium">Reading feeds</span>
+                  <span className="text-[#6f675c]">
+                    {importProgress.done} of {importProgress.total}
+                  </span>
+                </div>
+                <div
+                  role="progressbar"
+                  aria-label="Feeds read"
+                  aria-valuemin={0}
+                  aria-valuemax={importProgress.total}
+                  aria-valuenow={importProgress.done}
+                  className="h-1.5 overflow-hidden rounded-full bg-[#ddd2bc]"
+                >
+                  <div
+                    className="h-full rounded-full bg-[#1c1a17] transition-[width] duration-300"
+                    style={{ width: `${importProgress.total === 0 ? 100 : Math.round((importProgress.done / importProgress.total) * 100)}%` }}
+                  />
                 </div>
               </div>
             )}
@@ -6667,6 +6734,17 @@ export default function App() {
                 {isImportingOpml ? 'Importing...' : 'Process Import'}
               </button>
             </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* The dialog can be dismissed while a long import is still reading; this is how the reader
+          still knows it is working. */}
+      {importProgress && !showImportModal && createPortal(
+        <div className="fixed inset-x-0 bottom-4 z-[60] flex justify-center px-4" role="status" aria-live="polite">
+          <div className="rounded-xl border border-[#c9bc9f] bg-[#ece4d1] px-4 py-2.5 text-xs text-[#1c1a17] shadow-lg">
+            Reading feeds — {importProgress.done} of {importProgress.total}
           </div>
         </div>,
         document.body

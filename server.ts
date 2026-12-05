@@ -13,6 +13,7 @@ import { MAX_FEED_BYTES, MAX_PAGE_BYTES, MAX_REDIRECTS, BlockedUrlError, appendW
 import { clientAddress, parseTrustedHops, type ProxyTrust } from './lib/clientAddress';
 import { DEFAULT_REPO, commitFromEnv, readBuildInfo } from './lib/buildInfo';
 import type { UpstreamReport } from './lib/upstream';
+import { IMPORT_READ_BATCH_SIZE } from './lib/importReading';
 import {
   blendSemanticScores,
   composeSemanticText,
@@ -1096,10 +1097,10 @@ async function startServer() {
     return { ok: true as const, itemCount: result.items.length, title: result.items[0]?.source || null };
   };
 
-  // OPML import. The file is parsed, then every new feed in it is read, so an import is held to
-  // the add form's standard: only addresses that answered with stories come back as sources, and
-  // the rest come back with the reason instead of landing in the library unread. The client sends
-  // the addresses it already has, so those are counted rather than fetched again.
+  // OPML import, step one: the file is parsed and answered at once. The feeds themselves are read
+  // in the batches of `/api/parse-opml/read` below, so a big file never becomes one request that
+  // outlives the timeout a host puts on it. The client sends the addresses it already has, so
+  // those are counted rather than read again.
   app.post('/api/parse-opml', rateLimit('opml', 6), async (req, res) => {
     try {
       const { opmlText, knownFeedUrls } = req.body;
@@ -1120,47 +1121,58 @@ async function startServer() {
           .map((value: unknown) => normalizeFeedUrl(String(value || '')))
           .filter(Boolean),
       );
-      // An outline the parser already refused is reported in `failures`; only addresses worth a
-      // read are fetched here.
+      // An outline the parser already refused is reported in `failures`; the rest are handed back
+      // for the reader to read, a batch at a time.
       const candidates = sources.filter(source =>
         source.status !== 'failing' && !known.has(normalizeFeedUrl(source.feedUrl)));
-      const checks: Array<{ ok: boolean; error?: string } | null> = candidates.map(() => null);
-      let nextFeed = 0;
-      await Promise.all(Array.from({ length: Math.min(IMPORT_READ_CONCURRENCY, candidates.length) }, async () => {
-        while (nextFeed < candidates.length) {
-          const index = nextFeed++;
-          try {
-            checks[index] = await readFeedForImport(candidates[index].feedUrl);
-          } catch (error: any) {
-            checks[index] = { ok: false, error: error?.message || 'That address could not be read' };
-          }
-        }
-      }));
-
-      const readable: typeof sources = [];
-      const unread: Array<{ title: string; feedUrl: string; reason: string }> = [];
-      candidates.forEach((source, index) => {
-        const check = checks[index];
-        if (check?.ok) {
-          readable.push(source);
-          return;
-        }
-        unread.push({
-          title: source.title,
-          feedUrl: source.feedUrl,
-          reason: (check?.error || 'Curator could not read that address').trim(),
-        });
-      });
 
       res.json({
+        // A marker the reader checks before trusting `sources`: an older server reads every feed
+        // inside this request and omits it, so its sources were never proved readable.
         success: true,
-        sources: readable,
-        unread,
+        freshSources: true,
+        sources: candidates,
         duplicates: sources.filter(source => known.has(normalizeFeedUrl(source.feedUrl))).length,
         failures,
       });
     } catch (err: any) {
       res.status(500).json({ error: err.message || 'Failed to import that file' });
+    }
+  });
+
+  // OPML import, step two: one batch of feeds read per request. Twenty addresses, read six at a
+  // time, is at most four rounds of the per-feed timeout, so even a batch that times out on every
+  // address still answers well inside the budgets hosts enforce. The client loops over batches
+  // and shows the reader how far it has got.
+  app.post('/api/parse-opml/read', rateLimit('opml-read', 120), async (req, res) => {
+    const feeds = Array.isArray(req.body?.feeds) ? req.body.feeds : [];
+    const feedUrls: string[] = feeds
+      .map((feed: unknown) => (typeof feed === 'string' ? feed : (feed as any)?.feedUrl))
+      .filter((value: unknown): value is string => typeof value === 'string' && value.trim().length > 0)
+      .map((value: string) => value.trim());
+    if (feedUrls.length === 0) {
+      return res.status(400).json({ error: 'No feed addresses given' });
+    }
+    if (feedUrls.length > IMPORT_READ_BATCH_SIZE) {
+      return res.status(400).json({ error: `Send at most ${IMPORT_READ_BATCH_SIZE} feeds at a time` });
+    }
+    try {
+      // A read that throws is a refused feed too, and the mapping below is the one place that
+      // turns it into a reason.
+      const settled = await settleWithConcurrency(feedUrls, IMPORT_READ_CONCURRENCY, async feedUrl => {
+        const check = await readFeedForImport(feedUrl);
+        return check.ok
+          ? { feedUrl, ok: true as const }
+          : { feedUrl, ok: false as const, reason: check.error || 'Curator could not read that address' };
+      });
+      res.json({
+        results: settled.map((entry, index) =>
+          entry.status === 'fulfilled'
+            ? entry.value
+            : { feedUrl: feedUrls[index], ok: false, reason: 'That address could not be read' }),
+      });
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || 'Could not read those feeds' });
     }
   });
 
