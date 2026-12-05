@@ -215,8 +215,12 @@ export function parseOpmlText(opmlText: string): OpmlParseResult {
       continue;
     }
 
-    // Older Mac readers hand out feed:// addresses for feeds that are served over HTTPS.
-    const feedUrl = xmlUrl.replace(/^feed:\/\//i, 'https://');
+    // Older Mac readers hand out feed:// addresses for feeds that are served over HTTPS, and
+    // Substack exporters hand out the signed-in account route, whose public twin is the same
+    // address without `/account`.
+    const feedUrl = xmlUrl
+      .replace(/^feed:\/\//i, 'https://')
+      .replace(/\/account\/feed(?=[/?#]|$)/i, '/feed');
     const key = feedKey(feedUrl);
     if (seenUrls.has(key)) {
       continue; // deduplicate identical feeds silently

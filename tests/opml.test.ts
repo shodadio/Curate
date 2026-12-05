@@ -124,6 +124,17 @@ test('feed:// addresses from older Mac readers are imported as https feeds', () 
   assert.deepEqual(sources.map(source => source.status), ['active', 'active']);
 });
 
+test('a Substack export pointing at the account feed imports the public feed', () => {
+  const { sources, failures } = parseOpmlText(wrap(`
+    <outline type="rss" text="Normal Tech" xmlUrl="https://www.normaltech.ai/account/feed" htmlUrl="https://www.normaltech.ai/account"/>
+    <outline type="rss" text="Blueprint" xmlUrl="https://theblueprintai.substack.com/ACCOUNT/FEED"/>`));
+  assert.equal(failures.length, 0);
+  assert.deepEqual(sources.map(source => source.feedUrl), [
+    'https://www.normaltech.ai/feed',
+    'https://theblueprintai.substack.com/feed',
+  ]);
+});
+
 test('a self-closing RSS outline with no xmlUrl is reported as a failure', () => {
   const { sources, failures, foundAnyOutline } = parseOpmlText(wrap(`<outline type="rss" text="No url"/>`));
   assert.equal(foundAnyOutline, true);
