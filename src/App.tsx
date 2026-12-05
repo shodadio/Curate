@@ -2446,7 +2446,11 @@ export default function App() {
       if (!res.ok) {
         setImportError(res.status === 413
           ? 'This OPML file is too large to import. Try a smaller export.'
-          : data?.error || `Could not parse subscription file (HTTP ${res.status}).`);
+          // A 503 with no message came from the proxy in front of the app, so the file was never
+          // read: blaming it would send the reader looking for a problem that is not there.
+          : res.status === 503 && !data?.error
+            ? 'The import service is unavailable right now. Your file was not read — try again in a moment.'
+            : data?.error || `Could not parse subscription file (HTTP ${res.status}).`);
         return;
       }
       if (!data || !Array.isArray(data.sources) || !Array.isArray(data.failures)) {
