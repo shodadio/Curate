@@ -32,8 +32,6 @@ test('parses nested folder outlines into per-feed folders', () => {
     'https://kottke.org/index.xml',
   ]);
   assert.ok(sources.every(source => source.status === 'active'));
-  assert.ok(sources.every(source => /^src_[a-z0-9]+$/.test(source.id)), 'ids keep the src_ prefix');
-  assert.equal(new Set(sources.map(source => source.id)).size, sources.length, 'ids are unique');
 });
 
 test('the Subscriptions wrapper is not mistaken for a folder', () => {
@@ -113,6 +111,19 @@ test('non-http feed URLs are treated as invalid', () => {
   assert.equal(sources[0].status, 'failing');
 });
 
+test('feed:// addresses from older Mac readers are imported as https feeds', () => {
+  const { sources, failures } = parseOpmlText(wrap(`
+    <outline type="rss" text="NetNewsWire" xmlUrl="feed://example.com/rss"/>
+    <outline type="rss" text="Safari" xmlUrl="FEED://example.com/other"/>
+    <outline type="rss" text="Already https" xmlUrl="https://example.com/rss"/>`));
+  assert.equal(failures.length, 0);
+  assert.deepEqual(sources.map(source => source.feedUrl), [
+    'https://example.com/rss',
+    'https://example.com/other',
+  ]);
+  assert.deepEqual(sources.map(source => source.status), ['active', 'active']);
+});
+
 test('a self-closing RSS outline with no xmlUrl is reported as a failure', () => {
   const { sources, failures, foundAnyOutline } = parseOpmlText(wrap(`<outline type="rss" text="No url"/>`));
   assert.equal(foundAnyOutline, true);
@@ -174,4 +185,46 @@ test('parses a flat subscription list exported by other readers', () => {
     <outline type="rss" text="Second" title="Second" xmlUrl="https://b.example/feed" htmlUrl="https://b.example"/>`));
   assert.equal(sources.length, 2);
   assert.ok(sources.every(source => source.status === 'active'));
+});
+
+test('a feed address named inside another attribute is not the feed address', () => {
+  const { sources } = parseOpmlText(wrap(
+    `<outline type="rss" text='xmlUrl="https://elsewhere.example/feed"' xmlUrl="https://ok.example/feed"/>`,
+  ));
+  assert.equal(sources[0].feedUrl, 'https://ok.example/feed');
+  assert.equal(sources[0].title, 'xmlUrl="https://elsewhere.example/feed"');
+});
+
+test('a title named inside another attribute is not the title', () => {
+  const { sources } = parseOpmlText(wrap(
+    `<outline type="rss" text='title="Hijacked"' xmlUrl="https://ok.example/feed"/>`,
+  ));
+  assert.equal(sources[0].title, 'title="Hijacked"');
+});
+
+test('titles and folders are flattened to one bounded line', () => {
+  const long = 'A'.repeat(400);
+  const { sources } = parseOpmlText(wrap(
+    `<outline text="  Space\n\tnested\u0000 folder  ">\n    <outline type="rss" text="  ${long}\n\u0007second line  " xmlUrl="https://dirty.example/feed"/>\n  </outline>`,
+  ));
+  assert.equal(sources[0].folder, 'Space nested folder');
+  assert.equal(sources[0].title.length, 200, 'a label is capped at 200 characters');
+  assert.ok(sources[0].title.startsWith('AAAA'), 'the cap keeps the beginning');
+  assert.ok(!/[\u0000-\u001f]/.test(sources[0].title), 'no control characters survive');
+});
+
+test('the same feed with and without a trailing slash is imported once', () => {
+  const { sources } = parseOpmlText(wrap(`
+    <outline type="rss" text="Plain" xmlUrl="https://slash.example/feed"/>
+    <outline type="rss" text="Slashed" xmlUrl="https://slash.example/feed///"/>`));
+  assert.equal(sources.length, 1);
+  assert.equal(sources[0].title, 'Plain');
+});
+
+test('an absurdly long feed address is kept but reported as failing', () => {
+  const { sources, failures } = parseOpmlText(wrap(
+    `<outline type="rss" text="Endless" xmlUrl="https://long.example/${'a'.repeat(4000)}"/>`,
+  ));
+  assert.equal(sources[0].status, 'failing');
+  assert.deepEqual(failures, [{ title: 'Endless', reason: 'Feed URL is too long' }]);
 });

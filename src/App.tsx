@@ -964,7 +964,12 @@ export default function App() {
   const [isImportingOpml, setIsImportingOpml] = useState<boolean>(false);
   const [showImportModal, setShowImportModal] = useState<boolean>(false);
   // A file that would land on top of an existing list is confirmed in the modal first.
-  const [pendingImportText, setPendingImportText] = useState<string | null>(null);
+  const [pendingImport, setPendingImport] = useState<{
+    sources: SourceItem[];
+    unread: Array<{ title: string; feedUrl: string; reason: string }>;
+    failures: Array<{ title: string; reason: string }>;
+    duplicates: number;
+  } | null>(null);
   const [importResult, setImportResult] = useState<{
     totalImported: number;
     duplicates?: number;
@@ -2385,16 +2390,42 @@ export default function App() {
     );
   };
 
-  const processOpmlText = async (rawText: string, options?: { skipConfirm?: boolean }) => {
+  // What a confirmed file will add. The server reads the file once, so confirming never uploads
+  // it again and never spends a second read of every feed in it.
+  const applyParsedImport = (parsed: {
+    sources: SourceItem[];
+    unread: Array<{ title: string; feedUrl: string; reason: string }>;
+    failures: Array<{ title: string; reason: string }>;
+    duplicates: number;
+  }) => {
+    // The server already left out the feeds the reader follows, so everything here is new.
+    const added: SourceItem[] = parsed.sources.map((source, index) => ({
+      ...source,
+      id: `src_${Date.now()}_${index}_${Math.random().toString(36).slice(2, 6)}`,
+      categories: normalizeCategoryLabels(source.categories, source.folder),
+    }));
+    if (added.length > 0) setSources(prev => [...added, ...prev]);
+    setImportResult({
+      totalImported: added.length,
+      duplicates: parsed.duplicates,
+      unread: parsed.unread,
+      failures: parsed.failures,
+    });
+    showToast(
+      added.length === 0
+        ? parsed.unread.length > 0
+          ? `No feeds added — ${parsed.unread.length} could not be read`
+          : `No new feeds — ${parsed.duplicates === 1 ? 'the only feed in that file is' : `all ${parsed.duplicates} feeds are`} already in your list`
+        : `Added ${added.length} ${added.length === 1 ? 'feed' : 'feeds'}${parsed.duplicates > 0 ? ` · ${parsed.duplicates} already in your list` : ''}${parsed.unread.length > 0 ? ` · ${parsed.unread.length} could not be read` : ''}`
+    );
+  };
+
+  const processOpmlText = async (rawText: string) => {
     if (!rawText.trim()) return;
-    // Importing merges, so an existing list is never replaced — but say so before the first file.
-    if (!options?.skipConfirm && sources.length > 0) {
-      setPendingImportText(rawText);
-      return;
-    }
     setIsImportingOpml(true);
     setImportError(null);
     setImportResult(null);
+    setPendingImport(null);
     try {
       const res = await fetch('/api/parse-opml', {
         method: 'POST',
@@ -2418,35 +2449,29 @@ export default function App() {
           : data?.error || `Could not parse subscription file (HTTP ${res.status}).`);
         return;
       }
-      if (!data || typeof data !== 'object') {
+      if (!data || !Array.isArray(data.sources) || !Array.isArray(data.failures)) {
         setImportError('The OPML import service returned an invalid response. Please try again.');
         return;
       }
-      if (data.success && data.sources) {
+      const parsed = {
         // The server returned only the feeds it read; whatever it refused comes back in `unread`
         // and is reported here instead of being added.
-        const added: SourceItem[] = (data.sources as SourceItem[]).map((source, index) => ({
-          ...source,
-          id: `src_${Date.now()}_${index}_${Math.random().toString(36).slice(2, 6)}`,
-          categories: normalizeCategoryLabels(source.categories, source.folder),
-        }));
-        const unread: Array<{ title: string; feedUrl: string; reason: string }> = Array.isArray(data.unread) ? data.unread : [];
-        const duplicates = Number(data.duplicates) || 0;
-        if (added.length > 0) setSources(prev => [...added, ...prev]);
-        setImportResult({
-          totalImported: added.length,
-          duplicates,
-          unread,
-          failures: data.failures || []
-        });
-        showToast(
-          added.length === 0
-            ? unread.length > 0
-              ? `No feeds added — ${unread.length} could not be read`
-              : `No new feeds — ${duplicates === 1 ? 'the only feed in that file is' : `all ${duplicates} feeds are`} already in your list`
-            : `Added ${added.length} ${added.length === 1 ? 'feed' : 'feeds'}${duplicates > 0 ? ` · ${duplicates} already in your list` : ''}${unread.length > 0 ? ` · ${unread.length} could not be read` : ''}`
-        );
+        sources: data.sources as SourceItem[],
+        unread: (Array.isArray(data.unread) ? data.unread : []) as Array<{ title: string; feedUrl: string; reason: string }>,
+        failures: data.failures as Array<{ title: string; reason: string }>,
+        duplicates: Number(data.duplicates) || 0,
+      };
+      if (parsed.sources.length === 0) {
+        // Nothing to add, so there is nothing to confirm.
+        applyParsedImport(parsed);
+        return;
       }
+      // Importing merges, so an existing list is never replaced — but say so before the first file.
+      if (sources.length > 0) {
+        setPendingImport(parsed);
+        return;
+      }
+      applyParsedImport(parsed);
     } catch (e) {
       setImportError('Unable to reach the OPML import service. Please try again.');
     } finally {
@@ -2461,9 +2486,15 @@ export default function App() {
   const handleOpmlFileSelected = async (file: File) => {
     setImportFileName(file.name);
     setImportError(null);
+    // A 20 MB export in a controlled textarea freezes the field, and the server refuses the
+    // upload past its body limit, so a big file is imported from the dropzone alone.
+    if (file.size > 20 * 1024 * 1024) {
+      setImportError('That file is too large to import. Try an export with fewer feeds.');
+      return;
+    }
     try {
       const text = await file.text();
-      setImportText(text);
+      setImportText(text.length <= 20_000 ? text : '');
       await processOpmlText(text);
     } catch (e) {
       setImportError('Could not read the selected file.');
@@ -2474,7 +2505,7 @@ export default function App() {
     setImportError(null);
     setImportResult(null);
     setImportFileName(null);
-    setPendingImportText(null);
+    setPendingImport(null);
     setShowImportModal(true);
   };
 
@@ -6542,19 +6573,20 @@ export default function App() {
               />
             </div>
 
-            {pendingImportText && (
+            {pendingImport && (
               <div className="p-3.5 rounded-xl bg-[#ece4d1] border border-[#c9bc9f] text-[#1c1a17] text-xs space-y-2.5">
                 <p className="leading-relaxed">
-                  You already follow {sources.length} {sources.length === 1 ? 'source' : 'sources'}. This adds only
-                  the feeds in the file that are not in your list yet; nothing already here is removed.
+                  You already follow {sources.length} {sources.length === 1 ? 'source' : 'sources'}. Adding that file's{' '}
+                  {pendingImport.sources.length} new {pendingImport.sources.length === 1 ? 'feed' : 'feeds'} keeps everything
+                  already here.
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={() => {
-                      const text = pendingImportText;
-                      setPendingImportText(null);
-                      void processOpmlText(text, { skipConfirm: true });
+                      const parsed = pendingImport;
+                      setPendingImport(null);
+                      applyParsedImport(parsed);
                     }}
                     className="min-h-11 rounded-xl bg-[#1c1a17] px-3 font-semibold text-[#f6f1e7] transition hover:bg-[#3a352d]"
                   >
@@ -6562,7 +6594,7 @@ export default function App() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setPendingImportText(null)}
+                    onClick={() => setPendingImport(null)}
                     className="min-h-11 rounded-xl border border-[#c9bc9f] px-3 font-medium text-[#1c1a17] transition hover:bg-[#1c1a17]/10"
                   >
                     Cancel
@@ -6599,11 +6631,16 @@ export default function App() {
                 )}
                 {importResult.failures && importResult.failures.length > 0 && (
                   <ul className="space-y-1 text-xs text-[#1c1a17] border-t border-[#c9bc9f] pt-2">
-                    {importResult.failures.map((f, idx) => (
+                    {importResult.failures.slice(0, 8).map((f, idx) => (
                       <li key={idx}>
                         {f.title}: {f.reason}
                       </li>
                     ))}
+                    {importResult.failures.length > 8 && (
+                      <li className="text-[#6f675c]">
+                        and {importResult.failures.length - 8} more
+                      </li>
+                    )}
                   </ul>
                 )}
               </div>
