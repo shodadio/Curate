@@ -39,28 +39,30 @@ function formattedShortTime(value: string): string {
     : '';
 }
 
-function checkedSuffix(report: UpstreamReport | null): string {
+// The check time is its own short line rather than a tail on the verdict: together they were
+// wider than a phone's Settings panel, and wrapping split the date across two lines.
+function checkedLine(report: UpstreamReport | null): string {
   const time = report ? formattedShortTime(report.checkedAt) : '';
-  return time ? ` · checked ${time}` : '';
+  if (!time) return '';
+  return report?.ok ? `Checked ${time}` : `Tried ${time}`;
 }
 
 function statusText(info: BuildStampInfo, report: UpstreamReport | null, answered: boolean): string {
   if (!answered) return 'Checking GitHub main…';
-  if (!report || !report.ok) return `Couldn't check GitHub just now${checkedSuffix(report)}`;
+  if (!report || !report.ok) return "Couldn't check GitHub";
 
-  const suffix = checkedSuffix(report);
   const currency = compareBuildWithMain(info, report);
   switch (currency.kind) {
     case 'matching':
-      return `Up to date with GitHub main${suffix}`;
+      return 'Up to date with GitHub main';
     case 'different-commit':
-      return `GitHub main is on a different commit${suffix}`;
+      return 'GitHub main is on a different commit';
     case 'main-newer':
-      return `GitHub main has newer commits (latest ${formattedShortTime(currency.mainCommittedAt)})${suffix}`;
+      return 'GitHub main has newer commits';
     case 'no-newer-on-main':
-      return `No newer commits on main since ${formattedShortTime(currency.mainCommittedAt)}${suffix}`;
+      return 'No newer commits on main';
     default:
-      return `Couldn't compare this build with main${suffix}`;
+      return "Couldn't compare this build with main";
   }
 }
 
@@ -116,13 +118,14 @@ export function BuildIdentity({
       {builtAt ? (
         <p className="text-center text-[0.7rem] text-[#6f675c]">Built {builtAt}</p>
       ) : null}
-      <p
-        role="status"
-        aria-live="polite"
-        className="text-center text-[0.7rem] text-[#6f675c]"
-      >
-        {statusText(info, report, answered)}
-      </p>
+      <div role="status" aria-live="polite" className="flex flex-col items-center gap-1">
+        <p className="text-center text-[0.7rem] text-[#6f675c]">
+          {statusText(info, report, answered)}
+        </p>
+        {checkedLine(report) ? (
+          <p className="text-center text-[0.7rem] text-[#6f675c]">{checkedLine(report)}</p>
+        ) : null}
+      </div>
       <a
         href={compareUrl}
         target="_blank"
