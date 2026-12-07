@@ -12,3 +12,8 @@ artifacts/
 
 # Server-side usage tally written at runtime
 usage-stats.json
+
+# Editor and agent-local configuration: per-machine, never part of the build
+.vscode/
+.claude/settings.local.json
+*.tsbuildinfo
