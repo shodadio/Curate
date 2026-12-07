@@ -517,6 +517,10 @@ APIFY_DAILY_LIMIT=100
 # busy deployment. Read-only public access is enough.
 GITHUB_TOKEN=your_github_token_here
 
+# Optional: the repository the build check compares against. Defaults to
+# shodadio/Curate, the repository this project is published from.
+GITHUB_REPOSITORY=shodadio/Curate
+
 # Server port (defaults to 3000)
 PORT=3000
 
