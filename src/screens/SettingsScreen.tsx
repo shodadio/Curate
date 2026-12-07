@@ -1024,8 +1024,12 @@ export function SettingsScreen({
     </div>
   </SettingsSection>
 
-  {/* The embedded build identity and a manual comparison path to GitHub main. */}
-  <BuildIdentity onExternalClick={handleExternalClick} />
+  {/* The embedded build identity and a manual comparison path to GitHub main. A rule and space
+      above it close the card off, so it reads as this build's own footnote rather than as part
+      of the destructive controls above it. */}
+  <div className="mt-1 border-t border-[#c9bc9f] pt-4">
+    <BuildIdentity onExternalClick={handleExternalClick} />
+  </div>
     </div>
   </details>
 
