@@ -3634,6 +3634,9 @@ export default function App() {
   const readerHistoryDepthRef = React.useRef(0);
   const readerCloseButtonRef = React.useRef<HTMLButtonElement | null>(null);
   const readerHeadingRef = React.useRef<HTMLHeadingElement | null>(null);
+  const readerSurfaceRef = React.useRef<HTMLDivElement | null>(null);
+  const readerHeaderRef = React.useRef<HTMLElement | null>(null);
+  const readerFeedMarkRef = React.useRef<HTMLDivElement | null>(null);
   const readerReturnFocusRef = React.useRef<HTMLElement | null>(null);
   const readerAppearanceRef = React.useRef<HTMLDivElement | null>(null);
   const readerAppearanceButtonRef = React.useRef<HTMLButtonElement | null>(null);
@@ -3701,6 +3704,9 @@ export default function App() {
   };
 
   const [readerScrollProgress, setReaderScrollProgress] = useState(0);
+  // The masthead scrolls away with the piece, so the feed's own mark moves into the header and
+  // stays there: a reader deep in a long piece can still see which publication it came from.
+  const [readerShowsFeed, setReaderShowsFeed] = useState(false);
   const [linkRefreshProgress, setLinkRefreshProgress] = useState<{ done: number; total: number } | null>(null);
   // Stopping mid-queue aborts the request in flight and the loop that follows it; pieces already
   // written stay written, so pressing the button again picks up the rest.
@@ -4414,6 +4420,38 @@ export default function App() {
     startSpeech(article, at === -1 ? 0 : at);
   };
 
+  // The masthead scrolls away with the piece, so the feed's own mark moves into the header and
+  // stays there: deep in a long piece the reader can still see which publication it is from.
+  // Watching the mark rather than the scroll offset means nothing runs on the scroll path and no
+  // layout is read while the page is moving. The top edge is pulled in by the header's height, so
+  // the swap lands just as the mark slides under the header — not a screenful later.
+  React.useEffect(() => {
+    if (!selectedArticle) {
+      setReaderShowsFeed(false);
+      return;
+    }
+    const surface = readerSurfaceRef.current;
+    const header = readerHeaderRef.current;
+    const mark = readerFeedMarkRef.current;
+    if (!surface || !header || !mark || typeof IntersectionObserver === 'undefined') return;
+    let observer: IntersectionObserver | null = null;
+    const watch = () => {
+      observer?.disconnect();
+      observer = new IntersectionObserver(
+        entries => setReaderShowsFeed(!(entries[0]?.isIntersecting ?? false)),
+        { root: surface, rootMargin: `-${header.offsetHeight}px 0px 0px 0px` }
+      );
+      observer.observe(mark);
+    };
+    watch();
+    // A rotation or a text-size change moves both the header and the mark: watch again.
+    window.addEventListener('resize', watch);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', watch);
+    };
+  }, [selectedArticle]);
+
   // Above md the four sections sit in the masthead, so the dock no longer covers the column.
   const desktopNav = (
     <nav aria-label="Sections" className="hidden shrink-0 items-center gap-2 md:flex">
@@ -4474,6 +4512,7 @@ export default function App() {
           role="dialog"
           aria-modal="true"
           aria-label={selectedArticle.title}
+          ref={readerSurfaceRef}
           data-reader-theme={readerTheme}
           className="reader-surface fixed inset-0 z-50 overflow-y-auto flex flex-col"
           onScroll={(e) => {
@@ -4517,7 +4556,7 @@ export default function App() {
             }
           }}
         >
-          <header className="reader-header sticky top-0 z-30 safe-reader-header px-3 pb-2 backdrop-blur-md sm:px-5 flex items-center justify-between gap-2">
+          <header ref={readerHeaderRef} className="reader-header sticky top-0 z-30 safe-reader-header px-3 pb-2 backdrop-blur-md sm:px-5 flex items-center justify-between gap-2">
             {/* How far through the piece the reader has scrolled. The line starts just below the
                 phone's safe area, because the header's top padding is where the notch sits and a
                 line drawn at the very top disappears underneath it. */}
@@ -4540,17 +4579,39 @@ export default function App() {
               )}
             </div>
 
+            {/* The label is the button's only name, and it leaves the screen once the feed takes
+                its place, so the name is carried on the button itself. */}
             <button
               type="button"
               ref={readerCloseButtonRef}
               onClick={closeArticle}
-              className="reader-dim-button flex min-h-11 max-w-[11rem] items-center gap-1.5 rounded-full pl-1 pr-2 text-sm font-medium transition-colors"
+              aria-label={readerBackLabel}
+              className={`reader-dim-button flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full pl-1 pr-2 text-sm font-medium transition-colors ${readerShowsFeed ? '' : 'max-w-[11rem]'}`}
             >
               <ArrowLeft className="w-4 h-4 shrink-0" />
-              <span className="truncate">{readerBackLabel}</span>
+              {!readerShowsFeed && <span className="truncate">{readerBackLabel}</span>}
             </button>
 
-            <div className="flex items-center gap-1">
+            {readerShowsFeed && (
+              <div className="flex min-w-0 flex-1 items-center gap-2 pl-0.5 animate-fade-in">
+                <span className="reader-avatar reader-avatar-mini shrink-0">
+                  {readerAvatar && (
+                    <img
+                      src={readerAvatar}
+                      alt=""
+                      decoding="async"
+                      onError={(event) => { (event.currentTarget as HTMLElement).style.display = 'none'; }}
+                    />
+                  )}
+                  <span className="reader-avatar-initials font-sans" aria-hidden="true">
+                    {selectedArticle.source.slice(0, 2).toUpperCase()}
+                  </span>
+                </span>
+                <span className="reader-ink truncate text-[0.8rem] font-semibold">{selectedArticle.source}</span>
+              </div>
+            )}
+
+            <div className="flex shrink-0 items-center gap-1">
               {/* The voice is one tap away wherever the reader is: the byline's Listen sits at the
                   top of the page and scrolls away, so this is the copy that stays. */}
               <button
@@ -4688,7 +4749,7 @@ export default function App() {
             {/* The masthead is the page's identity: the publication's avatar, its name, the
                 headline and one line of credit — no frame around any of it. */}
             <div className="reader-masthead">
-              <div className="flex items-center gap-3">
+              <div ref={readerFeedMarkRef} className="flex items-center gap-3">
                 {/* The icon and the name are both doors to the same feed. */}
                 <button
                   type="button"
