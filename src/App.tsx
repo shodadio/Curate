@@ -18,6 +18,7 @@ import { InterestsEditor } from './components/InterestsEditor';
 import { ProviderTestButton } from './components/ProviderTestButton';
 import { ModelField } from './components/ModelField';
 import { FeedbackActions } from './components/FeedbackActions';
+import { StoryActions } from './components/StoryActions';
 import { DigestEmptyState } from './components/DigestEmptyState';
 import { SavedScreen } from './screens/SavedScreen';
 import { SourcesScreen } from './screens/SourcesScreen';
@@ -3605,51 +3606,25 @@ export default function App() {
           {status ? `, ${status}` : ''}
         </p>
 
-        <div className="mt-2 flex flex-nowrap items-center gap-x-2 border-t border-[#ddd2bc] pt-2 sm:gap-x-4">
-          <button
-            type="button"
-            onClick={(e) => { e.stopPropagation(); openArticle(item); }}
-            className="inline-flex min-h-11 shrink-0 items-center gap-1 text-xs font-semibold text-[#1c1a17] transition hover:underline hover:underline-offset-4 sm:gap-1.5 sm:text-sm"
-          >
-            Read in Curator <ArrowRight className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-          </button>
-          <a
-            href={webUrlHref(item.url) || '#'}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={(e) => {
-              e.stopPropagation();
-              handleExternalClick(e, item.url);
-              setReadArticleIds(prev => (prev.includes(item.id) ? prev : [...prev, item.id]));
-              showToast('Opening original');
-            }}
-            className="inline-flex min-h-11 shrink-0 items-center gap-1 text-xs font-medium text-[#6f675c] transition hover:text-[#1c1a17] sm:gap-1.5"
-            aria-label={`Read original on ${item.source}`}
-          >
-            Original <ExternalLink className="h-3.5 w-3.5" />
-          </a>
-          <button
-            type="button"
-            onClick={(e) => { e.stopPropagation(); handleSave(item); }}
-            className={`inline-flex min-h-11 shrink-0 items-center gap-1 text-xs font-medium transition hover:text-[#1c1a17] sm:gap-1.5 ${
-              isSaved ? 'text-[#1c1a17]' : 'text-[#6f675c]'
-            }`}
-            title={isSaved ? 'Remove from saved' : 'Save for later'}
-            aria-label={isSaved ? `Remove "${item.title}" from saved` : `Save "${item.title}" for later`}
-            aria-pressed={isSaved}
-          >
-            <Bookmark className={`h-3.5 w-3.5 ${isSaved ? 'fill-[#1c1a17]' : ''}`} />
-            {isSaved ? 'Saved' : 'Save'}
-          </button>
-          <div className="ml-auto flex shrink-0 items-center border-l border-[#ddd2bc] pl-1">
-            <FeedbackActions
-              isMore={actions.isVotedMore}
-              isLess={actions.isVotedLess}
-              onMore={() => handleMore(item)}
-              onLess={() => handleLess(item)}
-            />
-          </div>
-        </div>
+        <StoryActions
+          title={item.title}
+          source={item.source}
+          href={webUrlHref(item.url) || '#'}
+          isSaved={isSaved}
+          isMore={actions.isVotedMore}
+          isLess={actions.isVotedLess}
+          onRead={() => openArticle(item)}
+          onOriginal={(e) => {
+            e.stopPropagation();
+            handleExternalClick(e, item.url);
+            setReadArticleIds(prev => (prev.includes(item.id) ? prev : [...prev, item.id]));
+            showToast('Opening original');
+          }}
+          onSave={() => handleSave(item)}
+          onMore={() => handleMore(item)}
+          onLess={() => handleLess(item)}
+          className="mt-2 border-t border-[#ddd2bc] pt-2"
+        />
       </article>
     );
   };
@@ -5464,48 +5439,24 @@ export default function App() {
                       {leadStatus ? `, ${leadStatus}` : ''}
                     </p>
 
-                    <div className="mt-3 flex flex-nowrap items-center gap-x-2 border-t border-[#ddd2bc] pt-2 sm:gap-x-4">
-                      <button
-                        type="button"
-                        onClick={() => openArticle(leadStory)}
-                        className="inline-flex min-h-11 shrink-0 items-center gap-1 text-xs font-semibold text-[#1c1a17] transition hover:underline hover:underline-offset-4 sm:gap-1.5 sm:text-sm"
-                      >
-                        Read in Curator <ArrowRight className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                      </button>
-                      <a
-                        href={webUrlHref(leadStory.url) || '#'}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={(e) => {
-                          handleExternalClick(e, leadStory.url);
-                          setReadArticleIds(prev => (prev.includes(leadStory.id) ? prev : [...prev, leadStory.id]));
-                          showToast('Opening original');
-                        }}
-                        className="inline-flex min-h-11 shrink-0 items-center gap-1 text-xs font-medium text-[#6f675c] transition hover:text-[#1c1a17] sm:gap-1.5"
-                        aria-label={`Read original on ${leadStory.source}`}
-                      >
-                        Original <ExternalLink className="h-3.5 w-3.5" />
-                      </a>
-                      <button
-                        type="button"
-                        onClick={() => handleSave(leadStory)}
-                        aria-pressed={leadSaved}
-                        className={`inline-flex min-h-11 shrink-0 items-center gap-1 text-xs font-medium transition hover:text-[#1c1a17] sm:gap-1.5 ${
-                          leadSaved ? 'text-[#1c1a17]' : 'text-[#6f675c]'
-                        }`}
-                      >
-                        <Bookmark className={`h-3.5 w-3.5 ${leadSaved ? 'fill-[#1c1a17]' : ''}`} />
-                        {leadSaved ? 'Saved' : 'Save'}
-                      </button>
-                      <div className="ml-auto flex shrink-0 items-center border-l border-[#ddd2bc] pl-1">
-                        <FeedbackActions
-                          isMore={leadActions.isVotedMore}
-                          isLess={leadActions.isVotedLess}
-                          onMore={() => handleMore(leadStory)}
-                          onLess={() => handleLess(leadStory)}
-                        />
-                      </div>
-                    </div>
+                    <StoryActions
+                      title={leadStory.title}
+                      source={leadStory.source}
+                      href={webUrlHref(leadStory.url) || '#'}
+                      isSaved={leadSaved}
+                      isMore={leadActions.isVotedMore}
+                      isLess={leadActions.isVotedLess}
+                      onRead={() => openArticle(leadStory)}
+                      onOriginal={(e) => {
+                        handleExternalClick(e, leadStory.url);
+                        setReadArticleIds(prev => (prev.includes(leadStory.id) ? prev : [...prev, leadStory.id]));
+                        showToast('Opening original');
+                      }}
+                      onSave={() => handleSave(leadStory)}
+                      onMore={() => handleMore(leadStory)}
+                      onLess={() => handleLess(leadStory)}
+                      className="mt-3 border-t border-[#ddd2bc] pt-2"
+                    />
                   </article>
                 )}
 
@@ -5555,48 +5506,24 @@ export default function App() {
                             {status ? `, ${status}` : ''}
                           </p>
 
-                          <div className="mt-1 flex flex-nowrap items-center gap-x-2 sm:gap-x-4">
-                            <button
-                              type="button"
-                              onClick={() => openArticle(item)}
-                              className="inline-flex min-h-11 shrink-0 items-center gap-1 text-xs font-semibold text-[#1c1a17] transition hover:underline hover:underline-offset-4"
-                            >
-                              Read in Curator <ArrowRight className="h-3.5 w-3.5" />
-                            </button>
-                            <a
-                              href={webUrlHref(item.url) || '#'}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              onClick={(e) => {
-                                handleExternalClick(e, item.url);
-                                setReadArticleIds(prev => (prev.includes(item.id) ? prev : [...prev, item.id]));
-                                showToast('Opening original');
-                              }}
-                              className="inline-flex min-h-11 shrink-0 items-center gap-1 text-xs text-[#6f675c] transition hover:text-[#1c1a17]"
-                              aria-label={`Read original on ${item.source}`}
-                            >
-                              Original <ExternalLink className="h-3 w-3" />
-                            </a>
-                            <button
-                              type="button"
-                              onClick={() => handleSave(item)}
-                              aria-pressed={isSaved}
-                              className={`inline-flex min-h-11 shrink-0 items-center gap-1 text-xs transition hover:text-[#1c1a17] ${
-                                isSaved ? 'text-[#1c1a17]' : 'text-[#6f675c]'
-                              }`}
-                            >
-                              <Bookmark className={`h-3 w-3 ${isSaved ? 'fill-[#1c1a17]' : ''}`} />
-                              {isSaved ? 'Saved' : 'Save'}
-                            </button>
-                            <div className="ml-auto flex shrink-0 items-center border-l border-[#ddd2bc] pl-1">
-                              <FeedbackActions
-                                isMore={actions.isVotedMore}
-                                isLess={actions.isVotedLess}
-                                onMore={() => handleMore(item)}
-                                onLess={() => handleLess(item)}
-                              />
-                            </div>
-                          </div>
+                          <StoryActions
+                            title={item.title}
+                            source={item.source}
+                            href={webUrlHref(item.url) || '#'}
+                            isSaved={isSaved}
+                            isMore={actions.isVotedMore}
+                            isLess={actions.isVotedLess}
+                            onRead={() => openArticle(item)}
+                            onOriginal={(e) => {
+                              handleExternalClick(e, item.url);
+                              setReadArticleIds(prev => (prev.includes(item.id) ? prev : [...prev, item.id]));
+                              showToast('Opening original');
+                            }}
+                            onSave={() => handleSave(item)}
+                            onMore={() => handleMore(item)}
+                            onLess={() => handleLess(item)}
+                            className="mt-1"
+                          />
                         </article>
                       );
                     })}
