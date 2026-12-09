@@ -488,6 +488,17 @@ body {
   letter-spacing: 0.02em;
 }
 
+/* The same mark at header size, for when the masthead has scrolled away. Small enough to leave
+   the reading column alone, still wide enough to recognise at a glance. */
+.reader-avatar-mini {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.reader-avatar-mini .reader-avatar-initials {
+  font-size: 0.6rem;
+}
+
 /* A lead image is the article's own, cropped to a steady band so a portrait or a wide photo
    both land in the same place on the page. */
 .reader-figure img {
