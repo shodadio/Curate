@@ -21,7 +21,7 @@ export function FeedbackActions({ isMore, isLess, onMore, onLess, tone = 'defaul
   const iconClass = (selected: boolean) => `h-4 w-4 ${selected ? 'fill-current' : ''}`;
 
   return (
-    <div className="flex items-center gap-0.5">
+    <div className="flex items-center gap-1">
       <button
         type="button"
         onClick={event => { event.stopPropagation(); onMore(); }}
