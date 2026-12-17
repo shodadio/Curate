@@ -1,21 +1,24 @@
-import { todaysEntries } from './feedFreshness';
+import { last24HoursEntries } from './feedFreshness';
 
 // One page of the stream. The list keeps the order it arrived in: the server has already put
 // the newest story first, and re-sorting here would only disagree with the digest's own order.
 export const STREAM_PAGE_SIZE = 40;
 
-// Which empty page the reader is looking at, if any. A feed with nothing new today is a
+// Which empty page the reader is looking at, if any. A feed with nothing from the last day is a
 // different page from a feed that has never answered, and only one of them offers "show
 // every entry".
 export type StreamEmptyState = 'no-subscriptions' | 'no-entries' | 'none-today' | null;
 
 export interface StreamViewOptions {
-  // Narrowing to what was published since local midnight. A way of looking, not a setting.
-  todayOnly: boolean;
+  // Narrowing to the last 24 hours. This is the default way of looking, not a saved setting.
+  recentOnly: boolean;
   // How many entries the reader has asked to see, grown by the "show more" button.
   visibleCount: number;
   pageSize?: number;
   loading?: boolean;
+  // The first slice is on screen and the rest of the library is still being read. The page is
+  // not empty then, however few entries have arrived so far.
+  filling?: boolean;
   hasSources: boolean;
   // Pinned in tests; the page lets it default to the clock.
   nowMs?: number;
@@ -42,7 +45,7 @@ export function buildStreamView<T extends { publishedAtMs?: number }>(
   options: StreamViewOptions,
 ): StreamView<T> {
   const pageSize = options.pageSize ?? STREAM_PAGE_SIZE;
-  const entries = options.todayOnly ? todaysEntries(items, options.nowMs) : items;
+  const entries = options.recentOnly ? last24HoursEntries(items, options.nowMs) : items;
   const shown = entries.slice(0, Math.max(0, options.visibleCount));
   const remaining = Math.max(0, entries.length - shown.length);
 
@@ -50,13 +53,13 @@ export function buildStreamView<T extends { publishedAtMs?: number }>(
   // to be replaced.
   const summary = options.loading
     ? 'Loading stream…'
-    : options.todayOnly
-      ? 'Only what was published today · newest first'
-      : `${entriesLabel(items.length)} · everything read from your feeds, newest first`;
+    : options.recentOnly
+      ? `${entriesLabel(entries.length)}${options.filling ? ' so far' : ''} from the last 24 hours · newest first`
+      : `${entriesLabel(items.length)}${options.filling ? ' so far' : ''} · everything read from your feeds, newest first`;
 
   // Nothing to show is only a dead end when there are no sources at all. A feed that has
-  // entries, none of them from today, offers the way back out instead.
-  const empty: StreamEmptyState = options.loading || entries.length > 0
+  // entries, none of them from the last day, offers the way back out instead.
+  const empty: StreamEmptyState = options.loading || options.filling || entries.length > 0
     ? null
     : !options.hasSources
       ? 'no-subscriptions'
@@ -64,9 +67,9 @@ export function buildStreamView<T extends { publishedAtMs?: number }>(
         ? 'none-today'
         : 'no-entries';
 
-  const footer = !options.loading && entries.length > 0 && remaining === 0
-    ? options.todayOnly
-      ? "End of today's stream"
+  const footer = !options.loading && !options.filling && entries.length > 0 && remaining === 0
+    ? options.recentOnly
+      ? 'End of the last 24 hours'
       : `End of the stream · ${entriesLabel(entries.length)}`
     : null;
 

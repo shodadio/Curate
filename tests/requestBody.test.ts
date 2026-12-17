@@ -71,7 +71,17 @@ test('a feeds request keeps its fields and trims the sources it was given', () =
     }],
     refreshAll: true,
     force: false,
+    feedOffset: 0,
+    feedLimit: 60,
   });
+});
+
+test('a stream slice is bounded to a useful offset and batch size', () => {
+  const parsed = parseFeedStreamBody({ feedOffset: 24, feedLimit: 24 });
+  assert.equal(parsed.feedOffset, 24);
+  assert.equal(parsed.feedLimit, 24);
+  assert.equal(parseFeedStreamBody({ feedOffset: -5, feedLimit: 999 }).feedOffset, 0);
+  assert.equal(parseFeedStreamBody({ feedOffset: -5, feedLimit: 999 }).feedLimit, 60);
 });
 
 test('a source with neither a name nor an address is not a source', () => {
@@ -86,6 +96,8 @@ test('a feeds request with no body asks for everything and forces nothing', () =
     sources: [],
     refreshAll: false,
     force: false,
+    feedOffset: 0,
+    feedLimit: 60,
   });
 });
 

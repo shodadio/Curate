@@ -3,10 +3,13 @@
 // already moved; these are the same shape, so a run of overlapping fetches can share one story.
 
 import { RETIRE_AFTER_FAILURES } from './sourceRetirement.ts';
+import { deduplicateFeedArticles } from './feedDeduplication.ts';
 
 export interface FeedStreamPayload {
   sourceTitle: string;
   sources: unknown[];
+  feedOffset?: number;
+  feedLimit?: number;
 }
 
 export interface SingleFeedPayload extends FeedStreamPayload {
@@ -61,6 +64,75 @@ export async function postFeedStream(
 export function readFeedStreamArticles<T>(data: any): T[] | null {
   if (!data || typeof data !== 'object') return null;
   return Array.isArray(data.articles) ? (data.articles as T[]) : null;
+}
+
+// The ordinary stream also reads the whole library. Cached batches are cheap, and a cold one is
+// deliberately split rather than rejected: a 247-feed library cannot fit in the server's one-
+// request time budget. Refresh-all keeps the old one-request answer and its ceiling notice.
+export interface LibraryStreamResponse<T> extends FeedStreamResponse {
+  articles: T[];
+  readFeeds: number;
+  hasMore: boolean;
+}
+
+export interface LibraryStreamOptions<T> {
+  sourceTitle?: string;
+  batchSize?: number;
+  fetchImpl?: typeof fetch;
+  // Each slice as it lands, already merged and newest first, so the page can fill in while the
+  // rest of the library is still being read.
+  onBatch?: (articles: T[], info: { readFeeds: number; done: boolean }) => void;
+}
+
+// A guard against a server that keeps claiming more: the loop stops rather than hammering it.
+const MAX_STREAM_BATCHES = 40;
+
+export async function fetchLibraryStream<T extends { id?: unknown }>(
+  sources: unknown[],
+  options: LibraryStreamOptions<T> = {},
+): Promise<LibraryStreamResponse<T> | null> {
+  const batchSize = Math.max(1, Math.floor(options.batchSize ?? 24));
+  const fetchImpl = options.fetchImpl;
+
+  let articles: T[] = [];
+  let readFeeds = 0;
+  let offset = 0;
+  let lastResponse: FeedStreamResponse = { status: 200, data: {} };
+
+  // The slices are walked by the offsets the server reports reading, never by a client-side
+  // count: the server decides which rows are readable, and two libraries that disagree by one
+  // paused feed must not shift every later slice.
+  for (let attempt = 0; attempt < MAX_STREAM_BATCHES; attempt += 1) {
+    const response = await postFeedStream({
+      ...buildFeedStreamRequest(options.sourceTitle || 'all', sources),
+      feedOffset: offset,
+      feedLimit: batchSize,
+    }, { fetchImpl });
+    const batch = readFeedStreamArticles<T>(response.data);
+    if (response.status < 200 || response.status >= 300 || !batch) {
+      // A later slice that fails leaves the stories already read on screen: a partial stream is
+      // better than an empty page. Nothing read at all is still reported as a failure.
+      if (articles.length === 0) return null;
+      break;
+    }
+
+    lastResponse = response;
+    articles = articles.concat(batch);
+    const readThisBatch = Math.max(0, Number(response.data.readFeeds) || 0);
+    readFeeds += readThisBatch;
+    offset += readThisBatch || batchSize;
+    const hasMore = Boolean(response.data.hasMore);
+
+    options.onBatch?.(deduplicateFeedArticles(articles), { readFeeds, done: !hasMore });
+    if (!hasMore) break;
+  }
+
+  return {
+    ...lastResponse,
+    articles: deduplicateFeedArticles(articles),
+    readFeeds,
+    hasMore: false,
+  };
 }
 
 export type SingleSourceOutcome<T> =

@@ -7,6 +7,8 @@ import { useFeedsScreen } from './useFeedsScreen';
 interface FeedsScreenProps {
   articles: DigestItem[];
   loading: boolean;
+  // True once the first slice is on screen while the rest of the library is still being read.
+  filling: boolean;
   renderKey: number;
   sources: SourceItem[];
   selectedFeedSource: string | null;
@@ -27,11 +29,12 @@ interface FeedsScreenProps {
   renderStoryEntry: (item: DigestItem, inSavedQueue: boolean) => ReactNode;
 }
 
-// The stream of what the reader follows, newest first, with the today filter and its paging.
+// The stream of what the reader follows, newest first, with the 24-hour filter and its paging.
 // The filter and page size live in its hook, so changing them re-renders this screen alone.
 export function FeedsScreen({
   articles,
   loading,
+  filling,
   renderKey,
   sources,
   selectedFeedSource,
@@ -51,9 +54,10 @@ export function FeedsScreen({
   getShortSourceTitle,
   renderStoryEntry,
 }: FeedsScreenProps) {
-  const { todayOnly, toggleTodayOnly, view, showMore } = useFeedsScreen({
+  const { recentOnly, toggleRecentOnly, view, showMore } = useFeedsScreen({
     articles,
     loading,
+    filling,
     hasSources: sources.length > 0,
     renderKey,
   });
@@ -187,17 +191,17 @@ export function FeedsScreen({
             </button>
             <button
               type="button"
-              onClick={toggleTodayOnly}
-              aria-pressed={todayOnly}
+              onClick={toggleRecentOnly}
+              aria-pressed={recentOnly}
               className={`px-3 py-1.5 text-xs font-medium rounded-xl border transition flex items-center gap-1.5 ${
-                todayOnly
+                recentOnly
                   ? 'bg-[#1c1a17] border-[#1c1a17] text-[#f6f1e7]'
                   : 'bg-[#ece4d1] border-[#ddd2bc] text-[#3f3a33] hover:text-[#1c1a17] hover:border-[#1c1a17]'
               }`}
-              title={todayOnly ? 'Show every entry' : 'Show only what was published today'}
+              title={recentOnly ? 'Show every entry' : 'Show only the last 24 hours'}
             >
               <CalendarDays className="w-3.5 h-3.5" />
-              <span>Today</span>
+              <span>Last 24h</span>
             </button>
             {sources.some(s => !readSourceIds.includes(s.id)) ? (
               <button
@@ -253,10 +257,10 @@ export function FeedsScreen({
           </div>
         ) : view.empty === 'none-today' ? (
           <div className="py-20 text-center text-[#6f675c] space-y-2">
-            <p className="text-sm">No entries dated today.</p>
+            <p className="text-sm">Nothing published in the last 24 hours.</p>
             <button
               type="button"
-              onClick={toggleTodayOnly}
+              onClick={toggleRecentOnly}
               className="text-xs text-[#1c1a17] underline"
             >
               Show every entry
@@ -275,6 +279,14 @@ export function FeedsScreen({
                 <span className="text-[#6f675c]">, {view.remaining} left</span>
               </button>
             )}
+            {filling && (
+              <p className="flex items-center gap-1.5 text-[11px] text-[#6f675c]">
+                <LoaderCircle className="w-3 h-3 animate-spin" />
+                <span>Still reading your other feeds…</span>
+              </p>
+            )}
+            {/* The sign-off waits for the sweep: "end of the last 24 hours" is only true once
+                every feed has been read, and the view withholds it while filling. */}
             {view.footer && (
               <footer className="pt-2">
                 <div aria-hidden="true" className="h-px w-full bg-[#1c1a17]/15" />

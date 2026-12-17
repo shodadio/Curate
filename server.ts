@@ -2113,10 +2113,12 @@ CURATION RULES:
     res.json({ articles });
   });
 
-  // Reads up to 60 feeds per request, so it is budgeted like the other multi-fetch routes.
-  app.post('/api/feed-stream', rateLimit('feed-stream', 20), requestBudget('Reading the feeds', 55_000), async (req, res) => {
+  // Reads up to 60 feeds per request, so it is budgeted like the other multi-fetch routes. A
+  // whole-library stream arrives as a run of slices rather than one call, so the per-minute
+  // allowance covers a few complete visits instead of only one; the feed cache absorbs the rest.
+  app.post('/api/feed-stream', rateLimit('feed-stream', 60), requestBudget('Reading the feeds', 55_000), async (req, res) => {
     try {
-      const { sourceTitle, sourceId, sources: clientSources, refreshAll, force } = parseFeedStreamBody(req.body);
+      const { sourceTitle, sourceId, sources: clientSources, refreshAll, force, feedOffset, feedLimit } = parseFeedStreamBody(req.body);
       const allSources = clientSources.length > 0 ? clientSources : DEFAULT_FEEDS;
 
       const requestedTitle = sourceTitle;
@@ -2150,19 +2152,23 @@ CURATION RULES:
           targetFeeds = defMatch.length > 0 ? defMatch : [{ title: requestedTitle, feedUrl: '', folder: 'Custom Feed' }];
         }
       } else if (refreshingEverything) {
-        // Every watched feed: including the ones marked failing and any past the 24-feed slice
-        // the plain stream draws from. A refresh is meant to re-read the whole library.
+        // Every watched feed: including the ones marked failing. A refresh is meant to re-read
+        // the whole library, up to its single-request ceiling.
         targetFeeds = allSources.filter((s: any) => s?.feedUrl);
       } else {
-        targetFeeds = allSources.filter((s: any) => s.status !== 'failing').slice(0, 24);
+        // The ordinary stream reads every active source, a named slice at a time. The old
+        // first-24 cap made publications beyond it invisible in the combined feed.
+        targetFeeds = allSources.filter((s: any) => s.status !== 'failing');
       }
 
       // The caller decides how long this list is; the server decides how much it will fetch. The
-      // feeds over the ceiling are reported back, so a refresh can say what it did not read
-      // instead of quietly returning a shorter stream.
+      // ordinary stream takes one named slice of the library. Refresh-all still reads from the
+      // start and reports anything above the ceiling instead of silently losing it.
       const offeredFeeds = targetFeeds.length;
-      targetFeeds = targetFeeds.slice(0, MAX_STREAM_FEEDS);
-      const skippedFeeds = Math.max(0, offeredFeeds - targetFeeds.length);
+      const start = refreshingEverything ? 0 : Math.min(feedOffset, offeredFeeds);
+      targetFeeds = targetFeeds.slice(start, start + (refreshingEverything ? MAX_STREAM_FEEDS : feedLimit));
+      const skippedFeeds = refreshingEverything ? Math.max(0, offeredFeeds - targetFeeds.length) : 0;
+      const hasMore = !refreshingEverything && start + targetFeeds.length < offeredFeeds;
 
       const results = await settleWithConcurrency(
         targetFeeds,
@@ -2190,9 +2196,10 @@ CURATION RULES:
         };
       });
 
-      // The starter-library fallback only belongs to the "all feeds" stream: a single source
-      // with nothing to show must not be filled with other publications' articles.
-      if (articles.length === 0 && !refreshingEverything && !wantsOneSource) {
+      // The starter-library fallback only belongs to the first slice of the "all feeds" stream:
+      // a later slice can legitimately come back empty, and filling it with other publications'
+      // stories would put them in the list twice.
+      if (articles.length === 0 && !refreshingEverything && !wantsOneSource && feedOffset === 0 && !hasMore) {
         const defResults = await Promise.allSettled(
           DEFAULT_FEEDS.slice(0, 4).map(f => fetchFeedArticles(f.feedUrl, f.title, f.folder))
         );
@@ -2227,8 +2234,10 @@ CURATION RULES:
         articles,
         sources: feedResults,
         skippedFeeds,
-        // The ceiling the count was measured against, so the reader is told the real one.
-        feedLimit: MAX_STREAM_FEEDS,
+        hasMore,
+        readFeeds: targetFeeds.length,
+        // The ceiling refresh-all was measured against, so the reader is told the real one.
+        feedLimit: refreshingEverything ? MAX_STREAM_FEEDS : feedLimit,
       });
     } catch (err: any) {
       res.status(500).json({ error: err.message || 'Failed to retrieve feed stream' });

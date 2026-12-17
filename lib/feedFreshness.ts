@@ -20,6 +20,21 @@ export function todaysEntries<T extends { publishedAtMs?: number }>(items: T[], 
   return (Array.isArray(items) ? items : []).filter(item => isPublishedToday(item, nowMs));
 }
 
+export const LAST_24_HOURS_MS = 24 * 60 * 60 * 1000;
+
+// The stream's default window is a moving day, not the reader's calendar day. Undated entries
+// stay out because they cannot prove they belong; slightly future-dated entries stay in, matching
+// the digest's tolerance for publisher clock drift.
+export function isWithinLast24Hours(item: { publishedAtMs?: number }, nowMs: number = Date.now()): boolean {
+  const published = Number(item?.publishedAtMs);
+  if (!Number.isFinite(published) || published <= 0) return false;
+  return nowMs - published <= LAST_24_HOURS_MS;
+}
+
+export function last24HoursEntries<T extends { publishedAtMs?: number }>(items: T[], nowMs: number = Date.now()): T[] {
+  return (Array.isArray(items) ? items : []).filter(item => isWithinLast24Hours(item, nowMs));
+}
+
 // A card's dateline, on the reader's own calendar. The server writes one when it reads a feed,
 // but its clock is not the reader's: at 00:30 a story from 23:50 belongs to yesterday, while a
 // server still on the previous day calls it "Today". The same comparison the Today chip makes

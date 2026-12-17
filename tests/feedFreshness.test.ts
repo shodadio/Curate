@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { hasNewerThan, isPublishedToday, msUntilNextLocalMidnight, publishDateLabel, todaysEntries } from '../lib/feedFreshness.ts';
+import { hasNewerThan, isPublishedToday, isWithinLast24Hours, last24HoursEntries, msUntilNextLocalMidnight, publishDateLabel, todaysEntries } from '../lib/feedFreshness.ts';
 
 // Local times on purpose: the cutoff is the reader's own midnight.
 const at = (iso: string) => new Date(iso).getTime();
@@ -38,6 +38,17 @@ test('the narrowed stream keeps its order and drops everything older', () => {
     { id: 'earlier today', publishedAtMs: at('2026-11-28T06:00:00') },
   ];
   assert.deepEqual(todaysEntries(entries, now).map(entry => entry.id), ['newest', 'earlier today']);
+});
+
+test('the rolling 24-hour window keeps yesterday afternoon and drops older or undated entries', () => {
+  const now = at('2026-11-28T09:00:00');
+  assert.equal(isWithinLast24Hours({ publishedAtMs: at('2026-11-27T10:00:00') }, now), true);
+  assert.equal(isWithinLast24Hours({ publishedAtMs: at('2026-11-27T08:59:00') }, now), false);
+  assert.equal(isWithinLast24Hours({}, now), false);
+  assert.deepEqual(last24HoursEntries([
+    { id: 'recent', publishedAtMs: at('2026-11-27T12:00:00') },
+    { id: 'old', publishedAtMs: at('2026-11-26T12:00:00') },
+  ], now).map(entry => entry.id), ['recent']);
 });
 
 test('a card dateline follows the reader\'s calendar, not the server\'s', () => {

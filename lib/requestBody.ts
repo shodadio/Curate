@@ -76,6 +76,10 @@ export interface FeedStreamBody {
   sources: FeedSourceCandidate[];
   refreshAll: boolean;
   force: boolean;
+  // The ordinary stream reads the library in slices; absent means start at the beginning and
+  // use the route's normal ceiling, preserving the refresh-all behaviour.
+  feedOffset: number;
+  feedLimit: number;
 }
 
 export function parseFeedStreamBody(value: unknown): FeedStreamBody {
@@ -86,6 +90,8 @@ export function parseFeedStreamBody(value: unknown): FeedStreamBody {
     sources: readFeedSources(body.sources),
     refreshAll: readBoolean(body.refreshAll),
     force: readBoolean(body.force),
+    feedOffset: readNumber(body.feedOffset, 0, 0, 10000),
+    feedLimit: readNumber(body.feedLimit, 60, 1, 60),
   };
 }
 

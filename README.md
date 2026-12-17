@@ -272,7 +272,7 @@ Builds the three-step setup flow's calibration list: up to 12 recent articles, s
 ---
 
 ### `POST /api/feed-stream`
-Retrieves chronological feed entries for a specific source ID or across all subscribed sources for the traditional "Feeds" stream.
+Retrieves chronological feed entries for a specific source ID or across all subscribed sources for the traditional "Feeds" stream. The Feeds screen opens on a rolling 24-hour window and can be widened to every entry. A whole-library stream is read in bounded slices, so publications beyond the first 24 are included; `feedOffset` and `feedLimit` select a slice and `hasMore` says whether another follows. A refresh-all request keeps its single-request ceiling and reports skipped feeds.
 
 **Request Body:**
 ```json

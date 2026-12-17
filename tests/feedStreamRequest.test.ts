@@ -7,6 +7,7 @@ import {
   buildFeedStreamRequest,
   buildRefreshAllRequest,
   buildSingleFeedRequest,
+  fetchLibraryStream,
   findRefreshRow,
   postFeedStream,
   readFeedStreamArticles,
@@ -33,6 +34,67 @@ test('a manual refresh takes the whole library and forces past the server cache'
     force: true,
   });
   assert.deepEqual(buildRefreshAllRequest('all', library), { sourceTitle: 'all', sources: library, refreshAll: true });
+});
+
+test('the whole-library stream reads successive slices and merges their stories', async () => {
+  const bodies: any[] = [];
+  const fetchImpl = (async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body));
+    bodies.push(body);
+    const first = body.feedOffset === 0;
+    return {
+      status: 200,
+      json: async () => ({
+        articles: [{ id: first ? 'first' : 'last' }],
+        readFeeds: 1,
+        hasMore: first,
+      }),
+    } as unknown as Response;
+  }) as unknown as typeof fetch;
+
+  const result = await fetchLibraryStream<{ id: string }>([feed, { ...feed, id: 'src_2' }], {
+    batchSize: 1,
+    fetchImpl,
+  });
+  assert.deepEqual(bodies.map(body => [body.feedOffset, body.feedLimit]), [[0, 1], [1, 1]]);
+  assert.deepEqual(result?.articles.map(article => article.id), ['first', 'last']);
+  assert.equal(result?.readFeeds, 2);
+});
+
+test('a failed library batch keeps the previous stream instead of returning a partial one', async () => {
+  const fetchImpl = (async () => ({
+    status: 503,
+    json: async () => ({ error: 'Still waking up' }),
+  })) as unknown as typeof fetch;
+  assert.equal(await fetchLibraryStream<{ id: string }>([feed], { fetchImpl }), null);
+});
+
+test('each slice reaches the page as it lands, newest last, and a later failure keeps what was read', async () => {
+  let call = 0;
+  const fetchImpl = (async () => {
+    call += 1;
+    if (call === 1) {
+      return {
+        status: 200,
+        json: async () => ({ articles: [{ id: 'a' }], readFeeds: 1, hasMore: true }),
+      } as unknown as Response;
+    }
+    return { status: 500, json: async () => ({ error: 'Down' }) } as unknown as Response;
+  }) as unknown as typeof fetch;
+
+  const seen: Array<{ ids: string[]; done: boolean }> = [];
+  const result = await fetchLibraryStream<{ id: string }>([feed], {
+    batchSize: 1,
+    fetchImpl,
+    onBatch: (articles, info) => seen.push({
+      ids: (articles as Array<{ id: string }>).map(article => article.id),
+      done: info.done,
+    }),
+  });
+
+  assert.deepEqual(seen, [{ ids: ['a'], done: false }]);
+  assert.deepEqual(result?.articles.map(article => article.id), ['a']);
+  assert.equal(result?.readFeeds, 1);
 });
 
 test('the stream posts to its route and survives a body that is not JSON', async () => {

@@ -57,12 +57,11 @@ import {
   REFRESH_ALL_TRANSPORT_TOAST,
   SINGLE_REFRESH_FAILED_TOAST,
   SINGLE_SOURCE_NETWORK_REASON,
-  buildFeedStreamRequest,
   buildRefreshAllRequest,
+  fetchLibraryStream,
   buildSingleFeedRequest,
   findRefreshRow,
   postFeedStream,
-  readFeedStreamArticles,
   readRefreshAllOutcome,
   readSingleSourceOutcome,
   refreshAllSourceUpdate,
@@ -281,8 +280,8 @@ export default function App() {
   // Settings has no dock tab of its own, so it remembers which screen opened it and offers the
   // way back, instead of leaving the reader with no active tab and no exit.
   const lastTabBeforeSettingsRef = React.useRef<'today' | 'saved' | 'sources' | 'feeds'>('today');
-  // The Feeds stream can be narrowed to what was published since the reader's own midnight. It is
-  // a way of looking rather than a setting, so it never survives leaving the tab or the feed.
+  // The Feeds stream opens on the last 24 hours. It is a way of looking rather than a setting,
+  // so it never survives leaving the tab or the feed.
   const [selectedArticle, setSelectedArticle] = useState<DigestItem | null>(null);
   const [selectedFeedSource, setSelectedFeedSource] = useState<string | null>(null);
   // Feed routes remember where they came from. An article opened from a publisher's feed takes
@@ -291,6 +290,9 @@ export default function App() {
   const [feedArticleReturn, setFeedArticleReturn] = useState<DigestItem | null>(null);
   const [feedStreamArticles, setFeedStreamArticles] = useState<DigestItem[]>([]);
   const [loadingFeedStream, setLoadingFeedStream] = useState<boolean>(false);
+  // The library is read a slice at a time. Once the first slice is on screen the page is
+  // readable while the rest is still being fetched, so it says so instead of spinning.
+  const [fillingFeedStream, setFillingFeedStream] = useState<boolean>(false);
   // Server-side request tally, read whenever the Settings tab opens
   const [usageStats, setUsageStats] = useState<UsageStats | null>(null);
   // Bumped on every stream response so the list remounts cleanly when the filter changes;
@@ -552,6 +554,7 @@ export default function App() {
     setDigestError(null);
     feedStreamRequestRef.current += 1;
     setLoadingFeedStream(false);
+    setFillingFeedStream(false);
 
     const sourcesStored = safeSetJson('curator_sources', []);
     const readSourcesStored = safeSetJson('curator_read_sources', []);
@@ -1744,24 +1747,41 @@ export default function App() {
     const requestId = ++feedStreamRequestRef.current;
     if (sources.length === 0) {
       setLoadingFeedStream(false);
+      setFillingFeedStream(false);
       setFeedStreamArticles([]);
       setFeedStreamRenderKey(prev => prev + 1);
       return;
     }
     setLoadingFeedStream(true);
+    setFillingFeedStream(false);
+    // A new stream starts at one page again. The key is bumped here rather than per slice, so a
+    // sweep that fills in behind the reader never collapses a list they have expanded.
+    setFeedStreamRenderKey(prev => prev + 1);
     try {
-      const { data } = await postFeedStream(buildFeedStreamRequest(sourceTitle, activeSources(sources)));
+      // The whole library travels with every slice; the server narrows to one publication when a
+      // title is asked for, exactly as it did before the stream was read in slices.
+      const outcome = await fetchLibraryStream<DigestItem>(activeSources(sources), {
+        ...(sourceTitle && sourceTitle !== 'all' ? { sourceTitle } : {}),
+        onBatch: (articles, info) => {
+          if (requestId !== feedStreamRequestRef.current) return;
+          // A combined stream is assembled from library order, so its batches still need the
+          // same newest-first ordering a single server response has.
+          setFeedStreamArticles([...articles].sort((a, b) =>
+            (Number(b.publishedAtMs) || 0) - (Number(a.publishedAtMs) || 0)));
+          // The first slice ends the spinner; the rest fills in behind a quiet line.
+          setLoadingFeedStream(false);
+          setFillingFeedStream(!info.done);
+        },
+      });
       if (requestId !== feedStreamRequestRef.current) return;
-      const articles = readFeedStreamArticles<DigestItem>(data);
-      if (articles) {
-        setFeedStreamArticles(articles);
-        setFeedStreamRenderKey(prev => prev + 1);
-        applySourceMetadata(articles);
-      }
+      if (outcome) applySourceMetadata(outcome.articles);
     } catch (e) {
       // fallback
     } finally {
-      if (requestId === feedStreamRequestRef.current) setLoadingFeedStream(false);
+      if (requestId === feedStreamRequestRef.current) {
+        setLoadingFeedStream(false);
+        setFillingFeedStream(false);
+      }
     }
   };
 
@@ -6044,6 +6064,7 @@ export default function App() {
           <FeedsScreen
             articles={feedStreamArticles}
             loading={loadingFeedStream}
+            filling={fillingFeedStream}
             renderKey={feedStreamRenderKey}
             sources={sources}
             selectedFeedSource={selectedFeedSource}
