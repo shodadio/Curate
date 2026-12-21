@@ -497,6 +497,20 @@ test('a chart the piece carries reaches the reader as a picture', () => {
   assert.equal(isImageBlock(body.split('\n\n')[1]), true);
 });
 
+test('an article keeps only the first occurrence of each image URL', () => {
+  const body = htmlToReadableText([
+    '<p>Opening paragraph.</p>',
+    '<figure><img src="https://cdn.example.com/photo.jpg" alt="First caption"></figure>',
+    '<figure><img src="https://cdn.example.com/photo.jpg" alt="Repeated caption"></figure>',
+    '<figure><img src="https://cdn.example.com/other.jpg" alt="Other photo"></figure>',
+  ].join(''));
+  assert.equal(body, [
+    'Opening paragraph.',
+    '![First caption](https://cdn.example.com/photo.jpg)',
+    '![Other photo](https://cdn.example.com/other.jpg)',
+  ].join('\n\n'));
+});
+
 test('a heading, a list and a quotation keep their roles in a stored body', () => {
   const body = htmlToReadableText([
     '<h2>The setup</h2>',

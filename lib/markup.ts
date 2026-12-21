@@ -728,7 +728,17 @@ export function paragraphsFromText(text: string): string[] {
       : paragraph.replace(/!\[[^\]]*\]\([^)]*\)/g, ' ').replace(/\s{2,}/g, ' ').trim()))
     .filter(paragraph => paragraph.length > 0);
 
-  return joinContinuedParagraphs(dropEndingFurniture(dropBylineFurniture(dropRepeatedShortParagraphs(dropChromeRuns(paragraphs)))));
+  const cleaned = joinContinuedParagraphs(dropEndingFurniture(dropBylineFurniture(dropRepeatedShortParagraphs(dropChromeRuns(paragraphs)))));
+  // Identical image URLs are one picture even if the feed repeats them with a different caption.
+  const seenImages = new Set<string>();
+  return cleaned.filter(paragraph => {
+    if (!isImageBlock(paragraph)) return true;
+    const url = paragraph.trim().match(/^!\[[^\]]*\]\((https?:\/\/[^)\s]+)\)$/)?.[1];
+    if (!url) return true;
+    if (seenImages.has(url)) return false;
+    seenImages.add(url);
+    return true;
+  });
 }
 
 // Paragraph-shaped plain text for the reader: real paragraphs, no stray lines,
