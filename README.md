@@ -2,6 +2,11 @@
 
 Curator turns RSS and Atom sources into a finite daily reading edition. It ranks recent articles using your feedback, helps you discover publications, and gives you a quiet place to read.
 
+## Screenshots
+
+<p><img src="docs/screenshots/daily-edition.jpg" alt="Curator’s daily edition" width="320"></p>
+<p><img src="docs/screenshots/article-reader.jpg" alt="Curator’s article reader" width="320"></p>
+
 ## Features
 
 - Choose a daily edition size and adjust it with **More like this**, **Fewer like this**, and **Serendipity**.
