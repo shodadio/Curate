@@ -17,7 +17,7 @@ export function FeedbackActions({ isMore, isLess, onMore, onLess, tone = 'defaul
   // the eye reads, so the vote sits beside Save instead of forming a second row of buttons.
   const stateClasses = (selected: boolean) => onReader
     ? selected ? 'reader-feedback-on' : 'reader-dim-button'
-    : selected ? 'text-[#1c1a17]' : 'text-[#6f675c] hover:text-[#1c1a17]';
+    : selected ? 'text-ink' : 'text-ink-muted hover:text-ink';
   const iconClass = (selected: boolean) => `h-4 w-4 ${selected ? 'fill-current' : ''}`;
 
   return (
@@ -37,7 +37,7 @@ export function FeedbackActions({ isMore, isLess, onMore, onLess, tone = 'defaul
         type="button"
         onClick={event => { event.stopPropagation(); onLess(); }}
         className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors ${
-          onReader ? stateClasses(isLess) : `${stateClasses(isLess)} hover:text-[#8a5a24]`
+          onReader ? stateClasses(isLess) : `${stateClasses(isLess)} hover:text-amber`
         }`}
         data-sentiment={onReader ? 'less' : undefined}
         title={isLess ? 'Less like this, selected' : 'Less like this'}
