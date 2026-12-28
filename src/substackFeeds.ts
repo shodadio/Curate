@@ -3,8 +3,9 @@
 // address and never change, because read state and source descriptions are stored against them.
 
 import type { DefaultFeed } from './defaultFeeds';
+import { SUBSTACK_IMPORTS } from './substackImportFeeds';
 
-export const SUBSTACK_FEEDS: DefaultFeed[] = [
+const EXISTING_SUBSTACK_FEEDS: DefaultFeed[] = [
   { id: 'src_sub_normaltech_ai', title: 'AI as Normal Technology', feedUrl: 'https://www.normaltech.ai/feed', folder: 'Substack' },
   { id: 'src_sub_aicheatcode_substack_com', title: 'AI Cheatcode', feedUrl: 'https://aicheatcode.substack.com/feed', folder: 'Substack' },
   { id: 'src_sub_joinaidaily_substack_com', title: 'AI Daily', feedUrl: 'https://joinaidaily.substack.com/feed', folder: 'Substack' },
@@ -245,3 +246,27 @@ export const SUBSTACK_FEEDS: DefaultFeed[] = [
   { id: 'src_sub_christianortiz_substack_com', title: 'ZacaTechO\'s Decolonial Wake Up Call', feedUrl: 'https://christianortiz.substack.com/feed', folder: 'Substack' },
   { id: 'src_sub_zeteo_com', title: 'Zeteo', feedUrl: 'https://zeteo.com/feed', folder: 'Substack' },
 ];
+
+const feedUrlKey = (url: string) => url.trim().toLowerCase().replace(/\/+$/, '');
+const seenFeedUrls = new Set(EXISTING_SUBSTACK_FEEDS.map(feed => feedUrlKey(feed.feedUrl)));
+const seenIds = new Set(EXISTING_SUBSTACK_FEEDS.map(feed => feed.id));
+
+const importedFeeds: DefaultFeed[] = SUBSTACK_IMPORTS.flatMap(([title, feedUrl]) => {
+  const key = feedUrlKey(feedUrl);
+  if (seenFeedUrls.has(key)) return [];
+  seenFeedUrls.add(key);
+
+  const slug = feedUrl.toLowerCase()
+    .replace(/^https?:\/\//, '')
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  const baseId = `src_sub_${slug}`;
+  let id = baseId;
+  let suffix = 2;
+  while (seenIds.has(id)) id = `${baseId}_${suffix++}`;
+  seenIds.add(id);
+
+  return [{ id, title, feedUrl, folder: 'Substack' }];
+});
+
+export const SUBSTACK_FEEDS: DefaultFeed[] = [...EXISTING_SUBSTACK_FEEDS, ...importedFeeds];
