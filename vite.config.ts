@@ -110,13 +110,10 @@ export default defineConfig(({ command }) => {
           type: 'module',
         },
         workbox: {
-          // The speech worker is 640 KB of runtime almost nobody needs on first load, so it is
-          // fetched when a downloaded voice is chosen and cached from then on.
-          // Neither neural voice nor the runtime that runs them belongs in the first load: they
-          // are fetched when a voice is chosen and cached from then on by runtimeCaching.
+          // The downloaded-voice worker and its runtime are fetched only when Piper is chosen,
+          // then cached by runtimeCaching for later readings.
           globIgnores: [
             '**/piper.worker-*.js',
-            '**/kokoro.worker-*.js',
             '**/piper-*.js',
             '**/ort.min-*.js',
             '**/ort-wasm-*.wasm',
@@ -153,17 +150,6 @@ export default defineConfig(({ command }) => {
               },
             },
             {
-              // Kokoro's worker arrives only when that voice is chosen, and its runtime is large,
-              // so neither belongs in the first load. Once fetched, both are kept.
-              urlPattern: /\/assets\/kokoro\.worker-[^/]+\.js$/,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'speech-runtime',
-                expiration: { maxEntries: 4, maxAgeSeconds: 60 * 60 * 24 * 365 },
-                cacheableResponse: { statuses: [0, 200] },
-              },
-            },
-            {
               // The module workers split their speech runtime into its own chunks, which arrive
               // with the voice and are kept for the next reading.
               urlPattern: /\/assets\/(?:piper|ort\.min)-[^/]+\.js$/,
@@ -195,8 +181,7 @@ export default defineConfig(({ command }) => {
       },
     },
     worker: {
-      // The neural voices pull in their own runtime chunks, which the default compiled worker
-      // format cannot carry, so both workers are served as modules.
+      // The downloaded voice pulls in runtime chunks the default worker format cannot carry.
       format: 'es',
     },
     server: {

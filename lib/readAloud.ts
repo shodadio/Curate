@@ -1,12 +1,14 @@
 // Read-aloud choices that outlive a session: which engine speaks, which voice, and what to
 // say about a downloaded voice. Kept apart from the screen so the wording can be tested.
-import type { KokoroDevice, KokoroVoice } from './kokoroVoices';
-import { kokoroDownloadMb } from './kokoroVoices';
 import type { PiperVoice } from './piperVoices';
 
-// The device's own voice, or a neural voice loaded once and kept: Piper's small downloaded model,
-// or Kokoro's much better and much larger one.
-export type SpeechEngine = 'device' | 'piper' | 'kokoro';
+// The device's own voice, Piper's downloaded model, or Google's hosted Gemini TTS.
+export type SpeechEngine = 'device' | 'piper' | 'gemini';
+
+export function migrateSpeechEngine(saved: string | null): SpeechEngine {
+  if (saved === 'kokoro') return 'gemini';
+  return saved === 'piper' || saved === 'gemini' ? saved : 'device';
+}
 
 export type VoiceDownloadStatus = 'idle' | 'checking' | 'downloading' | 'ready' | 'unsupported' | 'error';
 
@@ -40,7 +42,7 @@ export type SpeechPositions = Record<string, SpeechPosition>;
 
 export const SPEECH_ENGINE_STORAGE_KEY = 'curator_speech_engine';
 export const SPEECH_PIPER_VOICE_STORAGE_KEY = 'curator_speech_piper_voice';
-export const SPEECH_KOKORO_VOICE_STORAGE_KEY = 'curator_speech_kokoro_voice';
+export const SPEECH_GEMINI_VOICE_STORAGE_KEY = 'curator_speech_gemini_voice';
 
 // Whether the next piece starts on the device voice: the run already stepped aside from the
 // chosen voice (it refused an earlier piece, and retrying a dead key at every article is the
@@ -149,22 +151,4 @@ export function piperStatusLabel(state: VoiceDownloadState, voice: PiperVoice): 
   }
 }
 
-// What the reader is told about Kokoro, in every state it can be in. It keeps itself for the
-// session rather than in this origin's files, so "loaded" is the honest word, and the backend it
-// landed on decides whether a reading can keep up.
-export function kokoroStatusLabel(state: VoiceDownloadState, voice: KokoroVoice, device: KokoroDevice | null): string {
-  switch (state.status) {
-    case 'checking':
-      return 'Checking this device…';
-    case 'downloading':
-      return `Loading Kokoro — ${Math.round(state.progress * 100)}%. Keep this page open.`;
-    case 'ready':
-      return device === 'webgpu'
-        ? `Ready: ${voice.label} on the graphics card. Fast enough to keep a reading going.`
-        : `Ready: ${voice.label} on the processor — slower than a reading, so expect pauses.`;
-    case 'error':
-      return state.error || 'The Kokoro voice did not load.';
-    default:
-      return `Not loaded yet — the first reading fetches about ${kokoroDownloadMb(device)} MB and keeps it.`;
-  }
-}
+

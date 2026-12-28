@@ -1,15 +1,9 @@
 // Read aloud, in Settings: which voice speaks, and how fast. The reading itself belongs to the
-// reader; this panel only reports the choice and asks for the one thing a better voice needs —
-// a download.
+// reader; this panel reports the choice and any setup the selected voice needs.
 import type { ReactNode } from 'react';
 import { Volume2 } from 'lucide-react';
 import { SettingsSection } from './SettingsSection';
-import {
-  KOKORO_VOICES,
-  findKokoroVoice,
-  kokoroDownloadMb,
-  type KokoroDevice,
-} from '../../lib/kokoroVoices';
+import { GEMINI_TTS_VOICES, type GeminiTtsVoiceId } from '../../lib/geminiVoices';
 import {
   PIPER_RUNTIME_DOWNLOAD_MB,
   PIPER_VOICES,
@@ -19,7 +13,6 @@ import {
 import {
   SPEECH_RATE_MAX,
   SPEECH_RATE_MIN,
-  kokoroStatusLabel,
   piperStatusLabel,
   type SpeechEngine,
   type VoiceDownloadState,
@@ -38,9 +31,9 @@ const ENGINE_OPTIONS: Array<{ id: SpeechEngine; label: string; note: string }> =
     note: 'A neural voice kept on this device. One download, then no connection needed.',
   },
   {
-    id: 'kokoro',
-    label: 'Kokoro',
-    note: 'The best of the three. A large download, kept by the browser afterwards.',
+    id: 'gemini',
+    label: 'Google TTS',
+    note: 'Natural hosted speech. Uses the app’s shared Gemini key and needs a connection.',
   },
 ];
 
@@ -48,8 +41,7 @@ const FIELD_CLASS =
   'w-full bg-paper border border-line rounded-xl px-3 py-2 text-xs text-ink-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber/50 focus-visible:ring-offset-2 focus-visible:ring-offset-paper focus:border-amber';
 const SELECT_CLASS = `${FIELD_CLASS} cursor-pointer`;
 
-// Both neural voices ask this screen for exactly the same thing — a load it can report on, and a
-// way to undo it — so the shape is written once and each voice supplies its own words.
+// Piper asks this screen for one download it can report on and remove; keep that state panel here.
 function VoiceDownloadPanel({
   state,
   status,
@@ -116,12 +108,8 @@ export interface ReadAloudSettingsProps {
   piperState: VoiceDownloadState;
   onPiperDownload: () => void;
   onPiperRemove: () => void;
-  kokoroVoiceId: string;
-  onKokoroVoiceChange: (id: string) => void;
-  kokoroState: VoiceDownloadState;
-  kokoroDevice: KokoroDevice | null;
-  onKokoroPrepare: () => void;
-  onKokoroRemove: () => void;
+  geminiVoiceId: GeminiTtsVoiceId;
+  onGeminiVoiceChange: (id: GeminiTtsVoiceId) => void;
   onPreview: () => void;
 }
 
@@ -140,16 +128,11 @@ export function ReadAloudSettings({
   piperState,
   onPiperDownload,
   onPiperRemove,
-  kokoroVoiceId,
-  onKokoroVoiceChange,
-  kokoroState,
-  kokoroDevice,
-  onKokoroPrepare,
-  onKokoroRemove,
+  geminiVoiceId,
+  onGeminiVoiceChange,
   onPreview,
 }: ReadAloudSettingsProps) {
   const piperVoice = findPiperVoice(piperVoiceId);
-  const kokoroVoice = findKokoroVoice(kokoroVoiceId);
 
   return (
     <SettingsSection
@@ -242,33 +225,23 @@ export function ReadAloudSettings({
         </VoiceDownloadPanel>
       )}
 
-      {engine === 'kokoro' && (
-        <VoiceDownloadPanel
-          state={kokoroState}
-          status={kokoroStatusLabel(kokoroState, kokoroVoice, kokoroDevice)}
-          buttonLabel={kokoroState.status === 'downloading'
-            ? `Loading ${percent(kokoroState.progress)}`
-            : `Load ${kokoroVoice.label}`}
-          onPrepare={onKokoroPrepare}
-          onRemove={onKokoroRemove}
-        >
-          <div>
-            <label className="block text-xs font-medium text-ink-soft mb-1.5">Kokoro voice</label>
-            <select value={kokoroVoiceId} onChange={event => onKokoroVoiceChange(event.target.value)} className={SELECT_CLASS}>
-              {KOKORO_VOICES.map(voice => (
-                <option key={voice.id} value={voice.id}>
-                  {voice.label} — {voice.accent}, {voice.note}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <p className="text-xs text-ink-muted leading-relaxed">
-            {kokoroVoice.label} is Kokoro-82M, the voice measured on the benchmark page: about{' '}
-            {kokoroDownloadMb(kokoroDevice)} MB the first time, kept by the browser after that. With a graphics card it
-            reads at full speed; without one it runs on the processor, where a sentence can take a second or two.
+      {engine === 'gemini' && (
+        <div>
+          <label className="block text-xs font-medium text-ink-soft mb-1.5">Google voice</label>
+          <select
+            value={geminiVoiceId}
+            onChange={event => onGeminiVoiceChange(event.target.value as GeminiTtsVoiceId)}
+            className={SELECT_CLASS}
+          >
+            {GEMINI_TTS_VOICES.map(voice => (
+              <option key={voice.id} value={voice.id}>{voice.id} — {voice.tone}</option>
+            ))}
+          </select>
+          <p className="text-xs text-ink-muted mt-1 leading-relaxed">
+            Uses this app’s shared Gemini API key and quota. Needs an internet connection; if Google TTS is unavailable,
+            this device’s voice takes over.
           </p>
-        </VoiceDownloadPanel>
+        </div>
       )}
 
       <div>

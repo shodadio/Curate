@@ -95,11 +95,11 @@ import {
   speechVoiceChoices,
   type SpeechChunk,
 } from '../lib/speech';
-import { KOKORO_DEFAULT_VOICE_ID, detectKokoroDevice, findKokoroVoice, type KokoroDevice } from '../lib/kokoroVoices';
+import { GEMINI_TTS_DEFAULT_VOICE_ID, isGeminiTtsVoiceId, type GeminiTtsVoiceId } from '../lib/geminiVoices';
 import { PIPER_DEFAULT_VOICE_ID, findPiperVoice } from '../lib/piperVoices';
 import {
   SPEECH_ENGINE_STORAGE_KEY,
-  SPEECH_KOKORO_VOICE_STORAGE_KEY,
+  SPEECH_GEMINI_VOICE_STORAGE_KEY,
   SPEECH_PIPER_VOICE_STORAGE_KEY,
   SPEECH_POSITION_STORAGE_KEY,
   SPEECH_RATE_DEFAULT,
@@ -107,7 +107,7 @@ import {
   SPEECH_RATE_MIN,
   carrySpeechFallback,
   forgetSpeechPosition,
-  kokoroStatusLabel,
+  migrateSpeechEngine,
   readSpeechPositions,
   rememberSpeechPosition,
   nextUnreadPieces,
@@ -117,7 +117,7 @@ import {
   type VoiceDownloadState,
 } from '../lib/readAloud';
 import { downloadPiperVoice, piperSupported, removePiperVoice, storedPiperVoices, synthesizePiper } from './lib/piper';
-import { prepareKokoro, removeKokoro, synthesizeKokoro } from './lib/kokoro';
+import { synthesizeGeminiSpeech } from './lib/geminiTts';
 import {
   pauseSpeechAudio,
   playSpeechAudio,
@@ -1048,37 +1048,27 @@ export default function App() {
       : SPEECH_RATE_DEFAULT;
   });
 
-  // Three voices are offered: the device's own, a Piper voice downloaded once and kept on the
-  // device, and Kokoro, which is better still and much larger. The device voice is always the
-  // floor, so a chosen engine that fails takes nothing away from the reading.
-  const [speechEngine, setSpeechEngine] = useState<SpeechEngine>(() => {
-    const saved = safeGetItem(SPEECH_ENGINE_STORAGE_KEY);
-    return saved === 'piper' || saved === 'kokoro' ? saved : 'device';
-  });
+  // A saved Kokoro choice moves to Google's hosted voice; Piper and the device voice stay unchanged.
+  const [speechEngine, setSpeechEngine] = useState<SpeechEngine>(
+    () => migrateSpeechEngine(safeGetItem(SPEECH_ENGINE_STORAGE_KEY))
+  );
   const [piperVoiceId, setPiperVoiceId] = useState<string>(
     () => safeGetItem(SPEECH_PIPER_VOICE_STORAGE_KEY) || PIPER_DEFAULT_VOICE_ID
   );
   const [piperDownloadState, setPiperDownloadState] = useState<VoiceDownloadState>({ status: 'idle', progress: 0 });
-  // Kokoro keeps its model in the speech worker for the session and its weights in the browser's
-  // cache afterwards, so this state follows what was loaded here rather than the disk.
-  const [kokoroVoiceId, setKokoroVoiceId] = useState<string>(
-    () => safeGetItem(SPEECH_KOKORO_VOICE_STORAGE_KEY) || KOKORO_DEFAULT_VOICE_ID
-  );
-  const [kokoroState, setKokoroState] = useState<VoiceDownloadState>({ status: 'idle', progress: 0 });
-  const [kokoroDevice, setKokoroDevice] = useState<KokoroDevice | null>(null);
+  const [geminiVoiceId, setGeminiVoiceId] = useState<GeminiTtsVoiceId>(() => {
+    const saved = safeGetItem(SPEECH_GEMINI_VOICE_STORAGE_KEY);
+    return isGeminiTtsVoiceId(saved) ? saved : GEMINI_TTS_DEFAULT_VOICE_ID;
+  });
 
-  // Which copy of the model this machine will fetch is decided before the download starts, so
-  // the settings can quote 332 MB on a graphics card rather than the processor's 110 MB.
   useEffect(() => {
-    if (speechEngine !== 'kokoro' || kokoroDevice) return;
-    let active = true;
-    void detectKokoroDevice().then(device => {
-      if (active) setKokoroDevice(current => current ?? device);
-    });
-    return () => {
-      active = false;
-    };
-  }, [speechEngine, kokoroDevice]);
+    if (typeof caches !== 'undefined') void caches.delete('transformers-cache').catch(() => false);
+    try {
+      localStorage.removeItem('curator_speech_kokoro_voice');
+    } catch {
+      // Storage may be unavailable in a private browsing context.
+    }
+  }, []);
 
   useEffect(() => {
     safeSetItem(SPEECH_VOICE_STORAGE_KEY, speechVoiceUri);
@@ -1091,8 +1081,8 @@ export default function App() {
   useEffect(() => {
     safeSetItem(SPEECH_ENGINE_STORAGE_KEY, speechEngine);
     safeSetItem(SPEECH_PIPER_VOICE_STORAGE_KEY, piperVoiceId);
-    safeSetItem(SPEECH_KOKORO_VOICE_STORAGE_KEY, kokoroVoiceId);
-  }, [speechEngine, piperVoiceId, kokoroVoiceId]);
+    safeSetItem(SPEECH_GEMINI_VOICE_STORAGE_KEY, geminiVoiceId);
+  }, [speechEngine, piperVoiceId, geminiVoiceId]);
 
   // A downloaded voice lives in this origin's private storage, so whether it is there is asked
   // of the browser rather than remembered here.
@@ -1154,12 +1144,11 @@ export default function App() {
   // What the listening bar, the tooltips and Settings name as the voice in use
   const speechVoiceLabel = React.useMemo(() => {
     if (speechEngine === 'piper') return `${findPiperVoice(piperVoiceId).label} (downloaded)`;
-    if (speechEngine === 'kokoro') return `${findKokoroVoice(kokoroVoiceId).label} (Kokoro)`;
+    if (speechEngine === 'gemini') return `${geminiVoiceId} (Google TTS)`;
     return activeSpeechVoice ? activeSpeechVoice.name : 'your device voice';
-  }, [speechEngine, piperVoiceId, kokoroVoiceId, activeSpeechVoice]);
+  }, [speechEngine, piperVoiceId, geminiVoiceId, activeSpeechVoice]);
 
   const piperVoiceChoice = findPiperVoice(piperVoiceId);
-  const kokoroVoiceChoice = findKokoroVoice(kokoroVoiceId);
 
   // One entry per voice, English first, by name
   const speechVoiceOptions = React.useMemo(
@@ -3138,15 +3127,15 @@ export default function App() {
   // voice opens and closes with, which is what had the reading pausing at every full stop for
   // longer than the punctuation asks for.
   const renderSpeechChunk = async (text: string): Promise<Blob> => {
-    const blob = speechEngine === 'kokoro'
-      ? await synthesizeKokoro(kokoroVoiceId, text)
+    const blob = speechEngine === 'gemini'
+      ? await synthesizeGeminiSpeech(geminiVoiceId, text)
       : await synthesizePiper(piperVoiceId, text);
     return trimSpeechSilence(blob);
   };
 
   // The voice is part of the key, so a change of voice never plays a clip made by the last one
   const speechChunkKey = (text: string) =>
-    `${speechEngine}|${speechEngine === 'kokoro' ? kokoroVoiceId : piperVoiceId}|${text}`;
+    `${speechEngine}|${speechEngine === 'gemini' ? geminiVoiceId : piperVoiceId}|${text}`;
 
   // A neural voice that fails halfway must not silence the article: the rest of the reading
   // continues in the device voice, from the sentence it had reached.
@@ -3155,8 +3144,9 @@ export default function App() {
     stopSpeechAudio();
     speechVoiceFallbackRef.current = true;
     const detail = reason instanceof Error && reason.message ? ` (${reason.message})` : '';
-    const which = speechEngine === 'kokoro' ? 'The Kokoro voice' : 'The downloaded voice';
-    showToast(`${which} could not speak that passage${detail} — carrying on with ${speechVoiceLabel}.`);
+    const which = speechEngine === 'gemini' ? 'Google TTS' : 'The downloaded voice';
+    const deviceVoiceLabel = activeSpeechVoice?.name || 'your device voice';
+    showToast(`${which} could not speak that passage${detail} — carrying on with ${deviceVoiceLabel}.`);
     speakDeviceChunk();
   };
 
@@ -3280,14 +3270,9 @@ export default function App() {
     speechArticleItemRef.current = article;
     speechStartedRef.current = false;
     storeSpeechPosition(article.id, first, queue.length, queue[first].paragraphIndex);
-    // Starting a reading must never quietly pull down a Piper voice mid-sentence, and a piece
-    // following a refused one stays on the device voice instead of retrying the voice that just
-    // refused. Kokoro is the other way round: pressing Listen fetches whatever is missing and
-    // reads as soon as it arrives, which is what a reload would otherwise cost.
+    // Starting a reading must never quietly pull down a Piper voice mid-sentence. A missing
+    // downloaded voice steps aside; Google TTS requests on demand and falls back on failure.
     const piperVoiceMissing = speechEngine === 'piper' && piperDownloadState.status !== 'ready';
-    const kokoroNotLoaded = speechEngine === 'kokoro'
-      && kokoroState.status !== 'ready'
-      && kokoroState.status !== 'downloading';
     speechVoiceFallbackRef.current = carrySpeechFallback(
       keepFallback,
       speechEngine,
@@ -3295,10 +3280,6 @@ export default function App() {
     );
     if (piperVoiceMissing) {
       showToast('Download that voice in Settings → Read aloud first — using your device voice meanwhile.');
-    }
-    if (kokoroNotLoaded) {
-      void handlePrepareKokoro();
-      showToast('Loading Kokoro — the reading starts as soon as it is ready.');
     }
     if (speechEngine !== 'device' && !speechVoiceFallbackRef.current) primeSpeechAudio();
     setSpeechArticleId(article.id);
@@ -3408,11 +3389,6 @@ export default function App() {
       showToast('Download that voice first — the device voice is the one you would hear now.');
       return;
     }
-    // Hearing the voice is also a way to ask for it: the same on-demand load, then the preview
-    if (speechEngine === 'kokoro' && kokoroState.status !== 'ready') {
-      void handlePrepareKokoro();
-    }
-
     stopSpeech();
 
     if (speechEngine === 'device') {
@@ -3426,7 +3402,19 @@ export default function App() {
           onEnded: () => {},
           onError: () => showToast('That voice could not speak just now.'),
         }))
-        .catch(error => showToast(error?.message || 'That voice could not speak just now.'));
+        .catch(error => {
+          const message = error?.message || 'That voice could not speak just now.';
+          if (speechEngine === 'gemini') {
+            showToast(`${message} — using ${activeSpeechVoice?.name || 'your device voice'} instead.`);
+            if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+              const utterance = new SpeechSynthesisUtterance(preview);
+              configureSpeechUtterance(utterance);
+              window.speechSynthesis.speak(utterance);
+            }
+            return;
+          }
+          showToast(message);
+        });
     }
 
     showToast(`Trying ${speechVoiceLabel} at ${speechRate.toFixed(2)}×`);
@@ -3452,33 +3440,6 @@ export default function App() {
       await removePiperVoice(piperVoiceId);
       setPiperDownloadState({ status: 'idle', progress: 0 });
       showToast(`${piperVoiceChoice.label} was removed from this device.`);
-    } catch (error: any) {
-      showToast(error?.message || 'That voice could not be removed.');
-    }
-  };
-
-  const handlePrepareKokoro = async () => {
-    setKokoroState({ status: 'downloading', progress: 0 });
-    try {
-      const device = await prepareKokoro(fraction => {
-        setKokoroState({ status: 'downloading', progress: fraction });
-      });
-      setKokoroDevice(device);
-      setKokoroState({ status: 'ready', progress: 1 });
-      showToast(`Kokoro is ready — ${kokoroVoiceChoice.label} reads aloud from now on.`);
-    } catch (error: any) {
-      const message = error?.message || 'The Kokoro voice did not load.';
-      setKokoroState({ status: 'error', progress: 0, error: message });
-      showToast(message);
-    }
-  };
-
-  const handleRemoveKokoro = async () => {
-    try {
-      await removeKokoro();
-      setKokoroState({ status: 'idle', progress: 0 });
-      setKokoroDevice(null);
-      showToast('Kokoro was removed from this device.');
     } catch (error: any) {
       showToast(error?.message || 'That voice could not be removed.');
     }
@@ -4420,12 +4381,8 @@ export default function App() {
   const speechPercent = speechProgress.total > 0
     ? Math.min(100, Math.round((speechProgress.index / speechProgress.total) * 100))
     : 0;
-  // The bar explains the quiet from the first press until the first clip is audible. The voice
-  // downloads, and then a machine without a graphics card spends seconds writing that first
-  // sentence; through both there is nothing to pause and no sentence to count.
-  const speechDownloading = readAloudActive && speechEngine === 'kokoro' && kokoroState.status === 'downloading';
+  // The bar explains the quiet while a hosted or downloaded voice prepares its first sentence.
   const speechPreparing = readAloudActive && speechEngine !== 'device' && !speechHeard;
-  const speechBarPercent = speechDownloading ? Math.round(kokoroState.progress * 100) : speechPercent;
 
   // Which paragraph the reader is on now: the first one still in view below the sticky header.
   const readerParagraphOnScreen = () => {
@@ -5134,17 +5091,16 @@ export default function App() {
                 <div
                   className="reader-track h-[3px] overflow-hidden"
                   role="progressbar"
-                  aria-valuenow={speechPreparing ? undefined : speechBarPercent}
+                  aria-valuenow={speechPreparing ? undefined : speechPercent}
                   aria-valuemin={0}
                   aria-valuemax={100}
                   aria-busy={speechPreparing}
-                  aria-label={speechDownloading ? 'Kokoro voice loading progress' : speechPreparing ? 'Getting the voice ready' : 'Read aloud progress'}
+                  aria-label={speechPreparing ? 'Getting the voice ready' : 'Read aloud progress'}
                 >
-                  {/* A download has a number to show; writing the first sentence does not, so
-                      the line pulses rather than sitting empty as if nothing were happening */}
+                  {/* The first sentence can take a while, so pulse rather than show an empty line. */}
                   <div
-                    className={`reader-fill h-full transition-all duration-500 ${speechPreparing && !speechDownloading ? 'animate-pulse' : ''}`}
-                    style={{ width: `${speechPreparing && !speechDownloading ? 100 : speechBarPercent}%` }}
+                    className={`reader-fill h-full transition-all duration-500 ${speechPreparing ? 'animate-pulse' : ''}`}
+                    style={{ width: `${speechPreparing ? 100 : speechPercent}%` }}
                   />
                 </div>
 
@@ -5157,8 +5113,8 @@ export default function App() {
                     }}
                     className="reader-play flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition disabled:opacity-40"
                     disabled={speechPreparing}
-                    title={speechDownloading ? 'Loading the voice' : speechPreparing ? 'Getting the first sentence ready' : readAloudActive && !speechPaused ? 'Pause' : 'Play'}
-                    aria-label={speechDownloading ? 'Loading the Kokoro voice' : speechPreparing ? 'Getting the first sentence ready' : readAloudActive && !speechPaused ? 'Pause reading aloud' : readAloudActive ? 'Resume reading aloud' : 'Start reading aloud'}
+                    title={speechPreparing ? 'Getting the first sentence ready' : readAloudActive && !speechPaused ? 'Pause' : 'Play'}
+                    aria-label={speechPreparing ? 'Getting the first sentence ready' : readAloudActive && !speechPaused ? 'Pause reading aloud' : readAloudActive ? 'Resume reading aloud' : 'Start reading aloud'}
                   >
                     {readAloudActive && !speechPaused
                       ? <Pause className="w-3.5 h-3.5 fill-current" />
@@ -5168,12 +5124,12 @@ export default function App() {
                   <div className="min-w-0 flex-1 pl-1">
                     <p className="reader-ink truncate text-[0.8rem] font-semibold">
                       {speechPreparing
-                        ? (speechDownloading ? 'Loading Kokoro' : 'Getting ready')
+                        ? 'Getting ready'
                         : readAloudActive ? (speechPaused ? 'Paused' : 'Listening') : 'Ready to listen'}
                     </p>
                     <p className="reader-dim truncate text-[0.68rem] tabular-nums">
                       {speechPreparing
-                        ? (speechDownloading ? `${speechBarPercent}% · downloading the voice` : 'preparing the first sentence')
+                        ? 'preparing the first sentence'
                         : readAloudActive
                           ? `${speechPercent}% · ${Math.min(speechProgress.index + 1, speechProgress.total || 1)} of ${speechProgress.total || 1} sentences`
                           : `${speechVoiceLabel} at ${speechRate.toFixed(2)}×`}
@@ -6063,10 +6019,8 @@ export default function App() {
             speechVoiceOptions={speechVoiceOptions}
             automaticSpeechVoice={automaticSpeechVoice}
             jamiePremiumSpeechVoice={jamiePremiumSpeechVoice}
-            kokoroDevice={kokoroDevice}
-            kokoroState={kokoroState}
-            kokoroVoiceId={kokoroVoiceId}
-            setKokoroVoiceId={setKokoroVoiceId}
+            geminiVoiceId={geminiVoiceId}
+            setGeminiVoiceId={setGeminiVoiceId}
             piperVoiceId={piperVoiceId}
             setPiperVoiceId={setPiperVoiceId}
             piperDownloadState={piperDownloadState}
@@ -6090,8 +6044,6 @@ export default function App() {
             handlePreviewSpeech={handlePreviewSpeech}
             handleDownloadPiperVoice={handleDownloadPiperVoice}
             handleRemovePiperVoice={handleRemovePiperVoice}
-            handlePrepareKokoro={handlePrepareKokoro}
-            handleRemoveKokoro={handleRemoveKokoro}
             openSetupWizard={openSetupWizard}
             handleExternalClick={handleExternalClick}
             formatBytes={formatBytes}

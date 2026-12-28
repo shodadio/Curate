@@ -61,6 +61,7 @@ import {
   parseSuggestFolderBody,
   type FeedSourceCandidate,
 } from './lib/requestBody';
+import { generateGeminiSpeech, parseGeminiTtsRequest } from './lib/geminiTts';
 import {
   explainKeyFailure,
   getProviderJson,
@@ -655,6 +656,24 @@ async function startServer() {
   app.get('/api/health', (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.json({ ok: true, service: 'curator' });
+  });
+
+  app.post('/api/speech/gemini', rateLimit('gemini-tts', 120), requestBudget('Google TTS', 45_000), async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const request = parseGeminiTtsRequest(req.body);
+    if (!request) return res.status(400).json({ error: 'The speech text or selected Google voice is invalid.' });
+
+    const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+    if (!apiKey) {
+      return res.status(503).json({ error: 'Google TTS is not configured. Add GEMINI_API_KEY on the server.' });
+    }
+
+    try {
+      const audio = await generateGeminiSpeech(apiKey, request);
+      return res.type('audio/wav').send(Buffer.from(audio));
+    } catch (error: any) {
+      return res.status(424).json({ error: error?.message || 'Google TTS could not generate audio.' });
+    }
   });
 
   // This reports only the identity embedded in the running build. The endpoint deliberately

@@ -23,7 +23,7 @@ import {
 import { ProviderTestButton } from '../components/ProviderTestButton';
 import { ReadAloudSettings } from '../components/ReadAloudSettings';
 import { SettingsSection } from '../components/SettingsSection';
-import type { KokoroDevice } from '../../lib/kokoroVoices';
+import type { GeminiTtsVoiceId } from '../../lib/geminiVoices';
 import type { SpeechEngine, VoiceDownloadState } from '../../lib/readAloud';
 import { resolveSpeechVoice, speechVoiceChoices } from '../../lib/speech';
 import type { StorageReport } from '../../lib/storageHealth';
@@ -90,10 +90,8 @@ interface SettingsScreenProps {
   speechVoiceOptions: ReturnType<typeof speechVoiceChoices>;
   automaticSpeechVoice: ReturnType<typeof resolveSpeechVoice>;
   jamiePremiumSpeechVoice: ReturnType<typeof resolveSpeechVoice>;
-  kokoroDevice: KokoroDevice | null;
-  kokoroState: VoiceDownloadState;
-  kokoroVoiceId: string;
-  setKokoroVoiceId: Dispatch<SetStateAction<string>>;
+  geminiVoiceId: GeminiTtsVoiceId;
+  setGeminiVoiceId: Dispatch<SetStateAction<GeminiTtsVoiceId>>;
   piperVoiceId: string;
   setPiperVoiceId: Dispatch<SetStateAction<string>>;
   piperDownloadState: VoiceDownloadState;
@@ -117,8 +115,6 @@ interface SettingsScreenProps {
   handlePreviewSpeech: () => void;
   handleDownloadPiperVoice: () => Promise<void>;
   handleRemovePiperVoice: () => Promise<void>;
-  handlePrepareKokoro: () => Promise<void>;
-  handleRemoveKokoro: () => Promise<void>;
   openSetupWizard: () => void;
   handleExternalClick: (event: MouseEvent<HTMLAnchorElement>, url?: string | null) => boolean;
   formatBytes: (bytes: number) => string;
@@ -183,10 +179,8 @@ export function SettingsScreen({
   speechVoiceOptions,
   automaticSpeechVoice,
   jamiePremiumSpeechVoice,
-  kokoroDevice,
-  kokoroState,
-  kokoroVoiceId,
-  setKokoroVoiceId,
+  geminiVoiceId,
+  setGeminiVoiceId,
   piperVoiceId,
   setPiperVoiceId,
   piperDownloadState,
@@ -210,8 +204,6 @@ export function SettingsScreen({
   handlePreviewSpeech,
   handleDownloadPiperVoice,
   handleRemovePiperVoice,
-  handlePrepareKokoro,
-  handleRemoveKokoro,
   openSetupWizard,
   handleExternalClick,
   formatBytes,
@@ -368,12 +360,8 @@ export function SettingsScreen({
     piperState={piperDownloadState}
     onPiperDownload={handleDownloadPiperVoice}
     onPiperRemove={handleRemovePiperVoice}
-    kokoroVoiceId={kokoroVoiceId}
-    onKokoroVoiceChange={setKokoroVoiceId}
-    kokoroState={kokoroState}
-    kokoroDevice={kokoroDevice}
-    onKokoroPrepare={handlePrepareKokoro}
-    onKokoroRemove={handleRemoveKokoro}
+    geminiVoiceId={geminiVoiceId}
+    onGeminiVoiceChange={setGeminiVoiceId}
     onPreview={handlePreviewSpeech}
   />
 
