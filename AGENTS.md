@@ -145,3 +145,15 @@ For implementation work, take the first option that fully solves the request:
 5. If it can be one clear line, use that; otherwise write the minimum code that works.
 
 Keep the change complete: update affected callers, tests, and fixtures. Never cut validation at trust boundaries, error handling that prevents data loss, security, accessibility, or anything the user asked for.
+
+
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs for this repo live in GitHub Issues. See `docs/agents/issue-tracker.md`.
+
+### Domain docs
+
+Single-context: use the root `GLOSSARY.md` and `docs/adr/`. See `docs/agents/domain.md`.

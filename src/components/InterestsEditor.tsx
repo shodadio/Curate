@@ -17,8 +17,8 @@ interface InterestsEditorProps {
 }
 
 const CHIP_TONE: Record<InterestGroup, string> = {
-  more: 'border-[#c9bc9f] bg-[#ece4d1] text-[#1c1a17] hover:border-[#1c1a17]',
-  less: 'border-[#c9bc9f] bg-transparent text-[#3f3a33] hover:border-[#1c1a17]',
+  more: 'border-line-strong bg-surface text-ink hover:border-ink',
+  less: 'border-line-strong bg-transparent text-ink-soft hover:border-ink',
 };
 
 function InterestRow({
@@ -55,8 +55,8 @@ function InterestRow({
   return (
     <div className="space-y-2.5">
       <div>
-        <h4 className="text-xs font-semibold text-[#1c1a17]">{title}</h4>
-        <p className="text-xs text-[#6f675c] mt-0.5">{summary}</p>
+        <h4 className="text-xs font-semibold text-ink">{title}</h4>
+        <p className="text-xs text-ink-muted mt-0.5">{summary}</p>
       </div>
 
       {items.length > 0 && (
@@ -90,13 +90,13 @@ function InterestRow({
           placeholder={hint}
           disabled={atCap}
           maxLength={40}
-          className="flex-1 min-w-0 rounded-xl bg-[#fffdf7] border border-[#c9bc9f] px-3 py-2.5 text-xs text-[#1c1a17] placeholder:text-[#a39a8c] focus:outline-none focus:border-[#8a5a24] disabled:opacity-50"
+          className="flex-1 min-w-0 rounded-xl bg-paper-bright border border-line-strong px-3 py-2.5 text-xs text-ink placeholder:text-ink-placeholder focus:outline-none focus:border-amber disabled:opacity-50"
         />
         <button
           type="button"
           onClick={commit}
           disabled={atCap || !draft.trim()}
-          className="px-3 py-2.5 rounded-xl bg-[#1c1a17] border border-[#1c1a17] text-xs font-medium text-[#f6f1e7] hover:bg-[#3a352d] transition disabled:opacity-40 flex items-center gap-1.5 shrink-0"
+          className="px-3 py-2.5 rounded-xl bg-ink border border-ink text-xs font-medium text-paper hover:bg-ink-hover transition disabled:opacity-40 flex items-center gap-1.5 shrink-0"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>Add</span>
@@ -109,13 +109,13 @@ function InterestRow({
           Nothing is offered at the cap, where a click would do nothing. */}
       {group === 'more' && !atCap && unused.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-xs text-[#6f675c]">Try:</span>
+          <span className="text-xs text-ink-muted">Try:</span>
           {unused.map(label => (
             <button
               key={label}
               type="button"
               onClick={() => onChange(addInterest(value, group, label))}
-              className="text-xs px-2 py-1.5 rounded-lg text-[#6f675c] border border-[#ddd2bc] hover:text-[#1c1a17] hover:border-[#1c1a17] transition"
+              className="text-xs px-2 py-1.5 rounded-lg text-ink-muted border border-line hover:text-ink hover:border-ink transition"
             >
               {label}
             </button>
@@ -141,8 +141,8 @@ export function InterestsEditor({ value, suggestions, onChange }: InterestsEdito
 
       {/* The same paired rule the masthead uses: one list ends where the next begins. */}
       <div aria-hidden="true" className="flex flex-col gap-[3px]">
-        <span className="h-[2px] w-full bg-[#1c1a17]/50" />
-        <span className="h-px w-full bg-[#1c1a17]/20" />
+        <span className="h-[2px] w-full bg-ink/50" />
+        <span className="h-px w-full bg-ink/20" />
       </div>
 
       <InterestRow

@@ -1,15 +1,9 @@
 // Read aloud, in Settings: which voice speaks, and how fast. The reading itself belongs to the
-// reader; this panel only reports the choice and asks for the one thing a better voice needs —
-// a download.
+// reader; this panel reports the choice and any setup the selected voice needs.
 import type { ReactNode } from 'react';
 import { Volume2 } from 'lucide-react';
 import { SettingsSection } from './SettingsSection';
-import {
-  KOKORO_VOICES,
-  findKokoroVoice,
-  kokoroDownloadMb,
-  type KokoroDevice,
-} from '../../lib/kokoroVoices';
+import { GEMINI_TTS_VOICES, type GeminiTtsVoiceId } from '../../lib/geminiVoices';
 import {
   PIPER_RUNTIME_DOWNLOAD_MB,
   PIPER_VOICES,
@@ -19,7 +13,6 @@ import {
 import {
   SPEECH_RATE_MAX,
   SPEECH_RATE_MIN,
-  kokoroStatusLabel,
   piperStatusLabel,
   type SpeechEngine,
   type VoiceDownloadState,
@@ -38,18 +31,17 @@ const ENGINE_OPTIONS: Array<{ id: SpeechEngine; label: string; note: string }> =
     note: 'A neural voice kept on this device. One download, then no connection needed.',
   },
   {
-    id: 'kokoro',
-    label: 'Kokoro',
-    note: 'The best of the three. A large download, kept by the browser afterwards.',
+    id: 'gemini',
+    label: 'Google TTS',
+    note: 'Natural hosted speech. Uses the app’s shared Gemini key and needs a connection.',
   },
 ];
 
 const FIELD_CLASS =
-  'w-full bg-[#f6f1e7] border border-[#ddd2bc] rounded-xl px-3 py-2 text-xs text-[#3f3a33] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8a5a24]/50 focus-visible:ring-offset-2 focus-visible:ring-offset-[#f6f1e7] focus:border-[#8a5a24]';
+  'w-full bg-paper border border-line rounded-xl px-3 py-2 text-xs text-ink-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber/50 focus-visible:ring-offset-2 focus-visible:ring-offset-paper focus:border-amber';
 const SELECT_CLASS = `${FIELD_CLASS} cursor-pointer`;
 
-// Both neural voices ask this screen for exactly the same thing — a load it can report on, and a
-// way to undo it — so the shape is written once and each voice supplies its own words.
+// Piper asks this screen for one download it can report on and remove; keep that state panel here.
 function VoiceDownloadPanel({
   state,
   status,
@@ -70,9 +62,9 @@ function VoiceDownloadPanel({
   const busy = state.status === 'downloading' || state.status === 'checking';
 
   return (
-    <div className="space-y-2 rounded-xl border border-[#ddd2bc] bg-[#f6f1e7] px-3 py-2">
+    <div className="space-y-2 rounded-xl border border-line bg-paper px-3 py-2">
       {children}
-      <p role="status" aria-live="polite" className="text-xs text-[#1c1a17] leading-relaxed">
+      <p role="status" aria-live="polite" className="text-xs text-ink leading-relaxed">
         {status}
       </p>
       <div className="flex flex-wrap gap-2">
@@ -80,7 +72,7 @@ function VoiceDownloadPanel({
           <button
             type="button"
             onClick={onRemove}
-            className="px-3 py-1.5 text-xs font-medium rounded-xl bg-transparent border border-[#c9bc9f] text-[#3f3a33] hover:border-[#1c1a17] hover:text-[#1c1a17] transition"
+            className="px-3 py-1.5 text-xs font-medium rounded-xl bg-transparent border border-line-strong text-ink-soft hover:border-ink hover:text-ink transition"
           >
             Remove from this device
           </button>
@@ -89,7 +81,7 @@ function VoiceDownloadPanel({
             type="button"
             onClick={onPrepare}
             disabled={busy || disabled}
-            className="px-3 py-1.5 text-xs font-medium rounded-xl bg-[#1c1a17] text-[#f6f1e7] hover:bg-[#3f3a33] disabled:opacity-50 transition"
+            className="px-3 py-1.5 text-xs font-medium rounded-xl bg-ink text-paper hover:bg-ink-soft disabled:opacity-50 transition"
           >
             {buttonLabel}
           </button>
@@ -116,12 +108,8 @@ export interface ReadAloudSettingsProps {
   piperState: VoiceDownloadState;
   onPiperDownload: () => void;
   onPiperRemove: () => void;
-  kokoroVoiceId: string;
-  onKokoroVoiceChange: (id: string) => void;
-  kokoroState: VoiceDownloadState;
-  kokoroDevice: KokoroDevice | null;
-  onKokoroPrepare: () => void;
-  onKokoroRemove: () => void;
+  geminiVoiceId: GeminiTtsVoiceId;
+  onGeminiVoiceChange: (id: GeminiTtsVoiceId) => void;
   onPreview: () => void;
 }
 
@@ -140,16 +128,11 @@ export function ReadAloudSettings({
   piperState,
   onPiperDownload,
   onPiperRemove,
-  kokoroVoiceId,
-  onKokoroVoiceChange,
-  kokoroState,
-  kokoroDevice,
-  onKokoroPrepare,
-  onKokoroRemove,
+  geminiVoiceId,
+  onGeminiVoiceChange,
   onPreview,
 }: ReadAloudSettingsProps) {
   const piperVoice = findPiperVoice(piperVoiceId);
-  const kokoroVoice = findKokoroVoice(kokoroVoiceId);
 
   return (
     <SettingsSection
@@ -158,7 +141,7 @@ export function ReadAloudSettings({
       meta={`${rate.toFixed(2)}×`}
     >
       <div>
-        <label className="block text-xs font-medium text-[#3f3a33] mb-1.5">Voice engine</label>
+        <label className="block text-xs font-medium text-ink-soft mb-1.5">Voice engine</label>
         <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="Read aloud voice engine">
           {ENGINE_OPTIONS.map(option => (
             <button
@@ -169,22 +152,22 @@ export function ReadAloudSettings({
               onClick={() => onEngineChange(option.id)}
               className={`px-2 py-1.5 text-xs rounded-xl border transition ${
                 engine === option.id
-                  ? 'border-[#1c1a17] bg-[#1c1a17]/10 text-[#1c1a17] font-semibold'
-                  : 'border-[#c9bc9f] bg-transparent text-[#3f3a33] hover:border-[#1c1a17] hover:text-[#1c1a17]'
+                  ? 'border-ink bg-ink/10 text-ink font-semibold'
+                  : 'border-line-strong bg-transparent text-ink-soft hover:border-ink hover:text-ink'
               }`}
             >
               {option.label}
             </button>
           ))}
         </div>
-        <p className="text-xs text-[#6f675c] mt-1 leading-relaxed">
+        <p className="text-xs text-ink-muted mt-1 leading-relaxed">
           {ENGINE_OPTIONS.find(option => option.id === engine)?.note}
         </p>
       </div>
 
       {engine === 'device' && (
         <div>
-          <label className="block text-xs font-medium text-[#3f3a33] mb-1.5">Voice</label>
+          <label className="block text-xs font-medium text-ink-soft mb-1.5">Voice</label>
           <select value={deviceVoiceUri} onChange={event => onDeviceVoiceChange(event.target.value)} className={SELECT_CLASS}>
             <option value={SPEECH_VOICE_JAMIE_DEFAULT}>
               Jamie (Premium){jamieVoice?.lang ? `, ${jamieVoice.lang}` : ''} — default
@@ -200,7 +183,7 @@ export function ReadAloudSettings({
                 </option>
               ))}
           </select>
-          <p className="text-xs text-[#6f675c] mt-1">
+          <p className="text-xs text-ink-muted mt-1">
             {deviceVoices.length > 0
               ? `${deviceVoices.length} ${deviceVoices.length === 1 ? 'voice' : 'voices'} on this device`
               : 'Start Read aloud once to load this device’s voices.'}
@@ -220,7 +203,7 @@ export function ReadAloudSettings({
           disabled={piperState.status === 'unsupported'}
         >
           <div>
-            <label className="block text-xs font-medium text-[#3f3a33] mb-1.5">Downloaded voice</label>
+            <label className="block text-xs font-medium text-ink-soft mb-1.5">Downloaded voice</label>
             <select value={piperVoiceId} onChange={event => onPiperVoiceChange(event.target.value)} className={SELECT_CLASS}>
               {PIPER_VOICES.map(voice => (
                 <option key={voice.id} value={voice.id}>
@@ -230,51 +213,41 @@ export function ReadAloudSettings({
             </select>
           </div>
 
-          <p className="text-xs text-[#6f675c] leading-relaxed">
+          <p className="text-xs text-ink-muted leading-relaxed">
             {piperVoice.label} is about {piperDownloadMb(piperVoice)} MB once: {piperVoice.sizeMb} MB of voice and roughly{' '}
             {PIPER_RUNTIME_DOWNLOAD_MB} MB of speech engine the browser keeps afterwards. Expect a few seconds on a good
             connection, and it stays on this device — after that, reading aloud needs no connection at all.
           </p>
-          <p className="text-xs text-[#6f675c] leading-relaxed">
+          <p className="text-xs text-ink-muted leading-relaxed">
             On a phone the first download is slower, and a low-memory phone can take a second or two per sentence or
             give up: when it does, this device’s voice reads that passage instead. Voice licence: {piperVoice.licence}.
           </p>
         </VoiceDownloadPanel>
       )}
 
-      {engine === 'kokoro' && (
-        <VoiceDownloadPanel
-          state={kokoroState}
-          status={kokoroStatusLabel(kokoroState, kokoroVoice, kokoroDevice)}
-          buttonLabel={kokoroState.status === 'downloading'
-            ? `Loading ${percent(kokoroState.progress)}`
-            : `Load ${kokoroVoice.label}`}
-          onPrepare={onKokoroPrepare}
-          onRemove={onKokoroRemove}
-        >
-          <div>
-            <label className="block text-xs font-medium text-[#3f3a33] mb-1.5">Kokoro voice</label>
-            <select value={kokoroVoiceId} onChange={event => onKokoroVoiceChange(event.target.value)} className={SELECT_CLASS}>
-              {KOKORO_VOICES.map(voice => (
-                <option key={voice.id} value={voice.id}>
-                  {voice.label} — {voice.accent}, {voice.note}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <p className="text-xs text-[#6f675c] leading-relaxed">
-            {kokoroVoice.label} is Kokoro-82M, the voice measured on the benchmark page: about{' '}
-            {kokoroDownloadMb(kokoroDevice)} MB the first time, kept by the browser after that. With a graphics card it
-            reads at full speed; without one it runs on the processor, where a sentence can take a second or two.
+      {engine === 'gemini' && (
+        <div>
+          <label className="block text-xs font-medium text-ink-soft mb-1.5">Google voice</label>
+          <select
+            value={geminiVoiceId}
+            onChange={event => onGeminiVoiceChange(event.target.value as GeminiTtsVoiceId)}
+            className={SELECT_CLASS}
+          >
+            {GEMINI_TTS_VOICES.map(voice => (
+              <option key={voice.id} value={voice.id}>{voice.id} — {voice.tone}</option>
+            ))}
+          </select>
+          <p className="text-xs text-ink-muted mt-1 leading-relaxed">
+            Uses this app’s shared Gemini API key and quota. Needs an internet connection; if Google TTS is unavailable,
+            this device’s voice takes over.
           </p>
-        </VoiceDownloadPanel>
+        </div>
       )}
 
       <div>
-        <label className="block text-xs font-medium text-[#3f3a33] mb-1.5 flex items-center justify-between">
+        <label className="block text-xs font-medium text-ink-soft mb-1.5 flex items-center justify-between">
           <span>Speed</span>
-          <span className="text-[#1c1a17] tabular-nums">{rate.toFixed(2)}×</span>
+          <span className="text-ink tabular-nums">{rate.toFixed(2)}×</span>
         </label>
         <input
           type="range"
@@ -283,10 +256,10 @@ export function ReadAloudSettings({
           step={0.05}
           value={rate}
           onChange={event => onRateChange(Number(event.target.value))}
-          className="w-full accent-[#8a5a24]"
+          className="w-full accent-amber"
           aria-label="Read aloud speed"
         />
-        <div className="flex justify-between text-xs text-[#6f675c]">
+        <div className="flex justify-between text-xs text-ink-muted">
           <span>Slower</span>
           <span>Faster</span>
         </div>
@@ -295,7 +268,7 @@ export function ReadAloudSettings({
       <button
         type="button"
         onClick={onPreview}
-        className="px-4 py-2 text-xs font-medium rounded-xl bg-[#1c1a17]/10 border border-[#c9bc9f] text-[#1c1a17] hover:bg-[#1c1a17]/10 transition"
+        className="px-4 py-2 text-xs font-medium rounded-xl bg-ink/10 border border-line-strong text-ink hover:bg-ink/10 transition"
       >
         Hear this voice
       </button>

@@ -52,8 +52,8 @@ export function PresetChips({
             onClick={() => onPick(preset)}
             className={`px-2.5 py-1 text-xs rounded-lg border transition ${
               selected
-                ? 'border-[#1c1a17] bg-[#1c1a17]/10 text-[#1c1a17] font-semibold'
-                : 'border-[#c9bc9f] bg-transparent text-[#3f3a33] hover:border-[#1c1a17] hover:text-[#1c1a17]'
+                ? 'border-ink bg-ink/10 text-ink font-semibold'
+                : 'border-line-strong bg-transparent text-ink-soft hover:border-ink hover:text-ink'
             }`}
           >
             {preset.name}

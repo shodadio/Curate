@@ -1,7 +1,5 @@
-// Both neural voices run in a worker of their own, one for the whole session, so the model stays
-// warm between sentences and the page stays responsive. This is the page's side of that
-// conversation, shared by the Piper and Kokoro workers: a numbered request out, one reply per
-// request, progress in between.
+// Piper runs in a worker for the whole session, so speech generation stays off the page. This is
+// the page's side of that conversation: a numbered request out, one reply per request, progress in between.
 
 interface PendingRequest {
   resolve: (value: any) => void;

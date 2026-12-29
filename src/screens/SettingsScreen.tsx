@@ -23,7 +23,7 @@ import {
 import { ProviderTestButton } from '../components/ProviderTestButton';
 import { ReadAloudSettings } from '../components/ReadAloudSettings';
 import { SettingsSection } from '../components/SettingsSection';
-import type { KokoroDevice } from '../../lib/kokoroVoices';
+import type { GeminiTtsVoiceId } from '../../lib/geminiVoices';
 import type { SpeechEngine, VoiceDownloadState } from '../../lib/readAloud';
 import { resolveSpeechVoice, speechVoiceChoices } from '../../lib/speech';
 import type { StorageReport } from '../../lib/storageHealth';
@@ -90,10 +90,8 @@ interface SettingsScreenProps {
   speechVoiceOptions: ReturnType<typeof speechVoiceChoices>;
   automaticSpeechVoice: ReturnType<typeof resolveSpeechVoice>;
   jamiePremiumSpeechVoice: ReturnType<typeof resolveSpeechVoice>;
-  kokoroDevice: KokoroDevice | null;
-  kokoroState: VoiceDownloadState;
-  kokoroVoiceId: string;
-  setKokoroVoiceId: Dispatch<SetStateAction<string>>;
+  geminiVoiceId: GeminiTtsVoiceId;
+  setGeminiVoiceId: Dispatch<SetStateAction<GeminiTtsVoiceId>>;
   piperVoiceId: string;
   setPiperVoiceId: Dispatch<SetStateAction<string>>;
   piperDownloadState: VoiceDownloadState;
@@ -117,8 +115,6 @@ interface SettingsScreenProps {
   handlePreviewSpeech: () => void;
   handleDownloadPiperVoice: () => Promise<void>;
   handleRemovePiperVoice: () => Promise<void>;
-  handlePrepareKokoro: () => Promise<void>;
-  handleRemoveKokoro: () => Promise<void>;
   openSetupWizard: () => void;
   handleExternalClick: (event: MouseEvent<HTMLAnchorElement>, url?: string | null) => boolean;
   formatBytes: (bytes: number) => string;
@@ -183,10 +179,8 @@ export function SettingsScreen({
   speechVoiceOptions,
   automaticSpeechVoice,
   jamiePremiumSpeechVoice,
-  kokoroDevice,
-  kokoroState,
-  kokoroVoiceId,
-  setKokoroVoiceId,
+  geminiVoiceId,
+  setGeminiVoiceId,
   piperVoiceId,
   setPiperVoiceId,
   piperDownloadState,
@@ -210,8 +204,6 @@ export function SettingsScreen({
   handlePreviewSpeech,
   handleDownloadPiperVoice,
   handleRemovePiperVoice,
-  handlePrepareKokoro,
-  handleRemoveKokoro,
   openSetupWizard,
   handleExternalClick,
   formatBytes,
@@ -221,13 +213,13 @@ export function SettingsScreen({
 <div className="-mt-6 sm:-mt-8 no-sideways paper-panels flex flex-col gap-4 animate-fade-in">
   <div className="flex items-start justify-between gap-3 paper-rule-bottom pb-4">
     <div>
-      <h2 className="font-serif text-[1.6rem] font-semibold leading-tight text-[#1c1a17]">Settings</h2>
-      <p className="mt-1 text-[12px] text-[#6f675c]">Preferences &amp; library</p>
+      <h2 className="font-serif text-[1.6rem] font-semibold leading-tight text-ink">Settings</h2>
+      <p className="mt-1 text-[12px] text-ink-muted">Preferences &amp; library</p>
     </div>
     <button
       type="button"
       onClick={() => setActiveTab(lastTabBeforeSettingsRef.current)}
-      className="inline-flex min-h-11 shrink-0 items-center gap-1.5 text-[12px] font-medium text-[#3f3a33] transition hover:text-[#1c1a17]"
+      className="inline-flex min-h-11 shrink-0 items-center gap-1.5 text-[12px] font-medium text-ink-soft transition hover:text-ink"
     >
       <ArrowLeft className="w-3.5 h-3.5" />
       <span>Back to {tabLabels[lastTabBeforeSettingsRef.current]}</span>
@@ -240,7 +232,7 @@ export function SettingsScreen({
     title="Today’s edition"
     meta={`${currentDose.label}, ${itemCount} stories`}
   >
-    <p className="text-xs leading-relaxed text-[#6f675c]">
+    <p className="text-xs leading-relaxed text-ink-muted">
       Choose the size and focus of the edition Curator builds for you.
     </p>
     <button
@@ -248,7 +240,7 @@ export function SettingsScreen({
       onClick={() => setShowDigestSettings(true)}
       aria-haspopup="dialog"
       aria-expanded={showDigestSettings}
-      className="inline-flex min-h-11 items-center rounded-xl border border-[#c9bc9f] px-3.5 text-xs font-semibold text-[#3f3a33] transition hover:border-[#1c1a17] hover:text-[#1c1a17]"
+      className="inline-flex min-h-11 items-center rounded-xl border border-line-strong px-3.5 text-xs font-semibold text-ink-soft transition hover:border-ink hover:text-ink"
     >
       Edit edition preferences
     </button>
@@ -261,11 +253,11 @@ export function SettingsScreen({
     meta={`${totalWeeklyMinutes}m, ${weeklyRecent.length} ${weeklyRecent.length === 1 ? 'article' : 'articles'}`}
   >
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <span className="text-xs text-[#6f675c]">Past 7 days</span>
+      <span className="text-xs text-ink-muted">Past 7 days</span>
       <button
         type="button"
         onClick={() => setShowWeeklyReviewModal(true)}
-        className="px-3.5 py-1.5 rounded-xl bg-[#1c1a17]/10 border border-[#c9bc9f] text-[#1c1a17] hover:bg-[#1c1a17]/10 transition text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+        className="px-3.5 py-1.5 rounded-xl bg-ink/10 border border-line-strong text-ink hover:bg-ink/10 transition text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
       >
         <span>Open full review</span>
         <ArrowRight className="w-3 h-3" />
@@ -273,32 +265,32 @@ export function SettingsScreen({
     </div>
 
     <div className="grid grid-cols-3 gap-3">
-      <div className="p-3 rounded-xl bg-[#e9e1cf] border border-[#ddd2bc] text-center">
-        <span className="text-xs text-[#6f675c] block mb-0.5">Time spent</span>
-        <span className="text-base font-bold text-[#1c1a17]">{totalWeeklyMinutes}m</span>
+      <div className="p-3 rounded-xl bg-well border border-line text-center">
+        <span className="text-xs text-ink-muted block mb-0.5">Time spent</span>
+        <span className="text-base font-bold text-ink">{totalWeeklyMinutes}m</span>
       </div>
-      <div className="p-3 rounded-xl bg-[#e9e1cf] border border-[#ddd2bc] text-center">
-        <span className="text-xs text-[#6f675c] block mb-0.5">Finished</span>
-        <span className="text-base font-bold text-[#1c1a17]">{weeklyRecent.length}</span>
+      <div className="p-3 rounded-xl bg-well border border-line text-center">
+        <span className="text-xs text-ink-muted block mb-0.5">Finished</span>
+        <span className="text-base font-bold text-ink">{weeklyRecent.length}</span>
       </div>
-      <div className="p-3 rounded-xl bg-[#e9e1cf] border border-[#ddd2bc] text-center truncate">
-        <span className="text-xs text-[#6f675c] block mb-0.5">Focus</span>
-        <span className="text-xs font-bold text-[#1c1a17] block leading-tight whitespace-normal">{topWeeklyTopic}</span>
+      <div className="p-3 rounded-xl bg-well border border-line text-center truncate">
+        <span className="text-xs text-ink-muted block mb-0.5">Focus</span>
+        <span className="text-xs font-bold text-ink block leading-tight whitespace-normal">{topWeeklyTopic}</span>
       </div>
     </div>
   </SettingsSection>
 
   {/* Server-side request tally: plumbing, and only shown with the debug flag on */}
   {showDiagnostics && (
-  <details className="group space-y-4 border border-[#d3c7ae] bg-[#efe8d6] p-5 open:border-[#b9ad97]">
+  <details className="group space-y-4 border border-line-soft bg-panel p-5 open:border-line-deep">
     <summary className="flex items-start justify-between gap-3 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
       <div>
-        <h3 className="text-sm font-semibold text-[#3f3a33] flex items-center gap-2">
-          <Activity className="w-4 h-4 text-[#1c1a17]" />
+        <h3 className="text-sm font-semibold text-ink-soft flex items-center gap-2">
+          <Activity className="w-4 h-4 text-ink" />
           <span>Server activity</span>
-          <ChevronDown className="w-3.5 h-3.5 text-[#6f675c] transition-transform group-open:rotate-180" />
+          <ChevronDown className="w-3.5 h-3.5 text-ink-muted transition-transform group-open:rotate-180" />
         </h3>
-        <p className="text-xs text-[#6f675c] mt-0.5">
+        <p className="text-xs text-ink-muted mt-0.5">
           Every request Curator has made, counted on the server. Kept for {usageStats?.retentionDays ?? 120} days. Open for the tally and cost estimate.
         </p>
       </div>
@@ -310,18 +302,18 @@ export function SettingsScreen({
         ['Last 7 days', usageStats?.week],
         ['Last 30 days', usageStats?.month],
       ] as Array<[string, UsageBucketView | undefined]>).map(([label, bucket]) => (
-        <div key={label} className="p-3 rounded-xl bg-[#e9e1cf] border border-[#ddd2bc] flex items-center justify-between gap-3">
+        <div key={label} className="p-3 rounded-xl bg-well border border-line flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <div className="text-xs font-medium text-[#3f3a33]">{label}</div>
-            <div className="text-xs text-[#6f675c] mt-0.5 break-words">
+            <div className="text-xs font-medium text-ink-soft">{label}</div>
+            <div className="text-xs text-ink-muted mt-0.5 break-words">
               {bucketLine(bucket)}
             </div>
           </div>
           <div className="text-right shrink-0">
-            <div className="text-sm font-semibold text-[#1c1a17]">
+            <div className="text-sm font-semibold text-ink">
               {bucket ? `£${formatGbp(bucket.gbp)}` : '—'}
             </div>
-            <div className="text-xs text-[#6f675c]">
+            <div className="text-xs text-ink-muted">
               {bucket ? `$${formatUsd(bucket.usd)}` : ''}
             </div>
           </div>
@@ -330,27 +322,27 @@ export function SettingsScreen({
     </div>
 
     {monthTokensLine(usageStats?.month) && (
-      <p className="text-xs text-[#6f675c]">{monthTokensLine(usageStats?.month)}</p>
+      <p className="text-xs text-ink-muted">{monthTokensLine(usageStats?.month)}</p>
     )}
 
-    <p className="text-xs text-[#6f675c] leading-relaxed">
+    <p className="text-xs text-ink-muted leading-relaxed">
       {rateNote({ rates: usageStats?.rates, usdPerGbp: usageStats?.usdPerGbp, peakNow: usageStats?.peakNow })}
     </p>
 
-    <p className="text-xs text-[#6f675c]">
+    <p className="text-xs text-ink-muted">
       Counted inside the server container, so it survives app restarts but starts fresh on a redeploy.
     </p>
   </details>
   )}
 
-  <details id="advanced-configuration" className="order-10 group border border-[#d3c7ae] bg-[#efe8d6] open:border-[#b9ad97]">
+  <details id="advanced-configuration" className="order-10 group border border-line-soft bg-panel open:border-line-deep">
     <summary className="flex cursor-pointer list-none items-start gap-2.5 px-5 py-4 [&::-webkit-details-marker]:hidden">
-      <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[#1c1a17]" />
+      <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-ink" />
       <span className="min-w-0 flex-1">
-        <span className="block font-serif text-[1.05rem] font-semibold leading-tight text-[#1c1a17] [overflow-wrap:break-word]">Advanced configuration</span>
-        <span className="mt-1 block text-xs leading-snug text-[#6f675c] [overflow-wrap:break-word]">AI, models, embeddings &amp; reading aloud</span>
+        <span className="block font-serif text-[1.05rem] font-semibold leading-tight text-ink [overflow-wrap:break-word]">Advanced configuration</span>
+        <span className="mt-1 block text-xs leading-snug text-ink-muted [overflow-wrap:break-word]">AI, models, embeddings &amp; reading aloud</span>
       </span>
-      <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 text-[#6f675c] transition-transform group-open:rotate-180" />
+      <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 text-ink-muted transition-transform group-open:rotate-180" />
     </summary>
     <div className="space-y-4 px-5 pb-5">
   <ReadAloudSettings
@@ -368,12 +360,8 @@ export function SettingsScreen({
     piperState={piperDownloadState}
     onPiperDownload={handleDownloadPiperVoice}
     onPiperRemove={handleRemovePiperVoice}
-    kokoroVoiceId={kokoroVoiceId}
-    onKokoroVoiceChange={setKokoroVoiceId}
-    kokoroState={kokoroState}
-    kokoroDevice={kokoroDevice}
-    onKokoroPrepare={handlePrepareKokoro}
-    onKokoroRemove={handleRemoveKokoro}
+    geminiVoiceId={geminiVoiceId}
+    onGeminiVoiceChange={setGeminiVoiceId}
     onPreview={handlePreviewSpeech}
   />
 
@@ -389,16 +377,16 @@ export function SettingsScreen({
       aria-live={startupApiStatus === 'issue' ? 'assertive' : 'polite'}
       className={`rounded-xl border px-3 py-2 text-xs leading-relaxed space-y-1 ${
         startupApiStatus === 'issue'
-          ? 'border-[#c9bc9f] bg-[#ece4d1] text-[#1c1a17]'
+          ? 'border-line-strong bg-surface text-ink'
           : startupApiStatus === 'healthy'
-            ? 'border-[#1c1a17] bg-[#ece4d1] text-[#1c1a17]'
-            : 'border-[#ddd2bc] bg-[#e9e1cf] text-[#6f675c]'
+            ? 'border-ink bg-surface text-ink'
+            : 'border-line bg-well text-ink-muted'
       }`}
     >
       <div className="flex items-center justify-between gap-3">
         <span className="font-semibold flex items-center gap-2">
           <span className={`w-2 h-2 rounded-full shrink-0 ${
-            startupApiStatus === 'issue' ? 'bg-[#1c1a17]' : startupApiStatus === 'healthy' ? 'bg-[#1c1a17]' : 'bg-[#a39a8c] animate-pulse'
+            startupApiStatus === 'issue' ? 'bg-ink' : startupApiStatus === 'healthy' ? 'bg-ink' : 'bg-ink-placeholder animate-pulse'
           }`} />
           {startupApiStatus === 'checking' ? 'Checking server and APIs' : startupApiStatus === 'healthy' ? 'Server and API check passed' : 'Server or API needs attention'}
         </span>
@@ -416,8 +404,8 @@ export function SettingsScreen({
     </div>
 
     {/* Digest writing: the provider that writes the digest copy */}
-    <div className="space-y-3 rounded-2xl border border-[#d3c7ae] bg-[#e9e1cf] p-4">
-      <h4 className="text-[12px] font-semibold text-[#6f675c]">Digest writing</h4>
+    <div className="space-y-3 rounded-2xl border border-line-soft bg-well p-4">
+      <h4 className="text-[12px] font-semibold text-ink-muted">Digest writing</h4>
 
       {(() => {
         const chatKey = customApiKey.trim();
@@ -428,12 +416,12 @@ export function SettingsScreen({
 
         let heading = 'API key not active';
         let detail = 'No key saved — digests use the built-in engine.';
-        let tone = 'border-[#c9bc9f] bg-[#ece4d1] text-[#1c1a17]';
+        let tone = 'border-line-strong bg-surface text-ink';
 
         if (aiProvider === 'deterministic') {
           heading = 'Built-in engine';
           detail = 'No API key in use. Nothing is sent to an external service.';
-          tone = 'border-[#ddd2bc] bg-[#e9e1cf] text-[#6f675c]';
+          tone = 'border-line bg-well text-ink-muted';
         } else if (!hasChatKey) {
           heading = 'API key not active';
           detail = 'No key saved yet — the built-in engine keeps writing your digest.';
@@ -445,7 +433,7 @@ export function SettingsScreen({
           detail = usesServerGemini
             ? 'Using the server’s GEMINI_API_KEY for digests.'
             : `Key saved in this browser (${masked}), sent only with your requests.`;
-          tone = 'border-[#1c1a17] bg-[#ece4d1] text-[#1c1a17]';
+          tone = 'border-ink bg-surface text-ink';
         }
 
         return (
@@ -456,11 +444,11 @@ export function SettingsScreen({
       })()}
 
       <div>
-        <label className="block text-xs font-medium text-[#3f3a33] mb-1.5">Service</label>
+        <label className="block text-xs font-medium text-ink-soft mb-1.5">Service</label>
         <select
           value={aiProvider}
           onChange={e => setAiProvider(e.target.value)}
-          className="w-full bg-[#f6f1e7] border border-[#ddd2bc] rounded-xl px-3 py-2 text-xs text-[#3f3a33] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8a5a24]/50 focus-visible:ring-offset-2 focus-visible:ring-offset-[#f6f1e7] focus:border-[#8a5a24] cursor-pointer"
+          className="w-full bg-paper border border-line rounded-xl px-3 py-2 text-xs text-ink-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber/50 focus-visible:ring-offset-2 focus-visible:ring-offset-paper focus:border-amber cursor-pointer"
         >
           <option value="deterministic">Built-in (no external AI)</option>
           <option value="openai-compatible">OpenAI or compatible service</option>
@@ -471,15 +459,15 @@ export function SettingsScreen({
 
       {aiProvider === 'openai-compatible' && (
         <div>
-          <label className="block text-xs font-medium text-[#3f3a33] mb-1.5">Provider URL</label>
+          <label className="block text-xs font-medium text-ink-soft mb-1.5">Provider URL</label>
           <input
             type="url"
             value={aiBaseUrl}
             onChange={e => setAiBaseUrl(e.target.value)}
             placeholder="https://api.openai.com/v1"
-            className="w-full bg-[#f6f1e7] border border-[#ddd2bc] rounded-xl px-3 py-2 text-xs text-[#3f3a33] font-mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8a5a24]/50 focus-visible:ring-offset-2 focus-visible:ring-offset-[#f6f1e7] focus:border-[#8a5a24]"
+            className="w-full bg-paper border border-line rounded-xl px-3 py-2 text-xs text-ink-soft font-mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber/50 focus-visible:ring-offset-2 focus-visible:ring-offset-paper focus:border-amber"
           />
-          <p className="text-xs text-[#6f675c] mt-1">Pick a provider below, or paste your own HTTPS API URL.</p>
+          <p className="text-xs text-ink-muted mt-1">Pick a provider below, or paste your own HTTPS API URL.</p>
           <div className="mt-2">
             <PresetChips
               presets={CHAT_PROVIDER_PRESETS}
@@ -509,15 +497,15 @@ export function SettingsScreen({
             kind="chat"
           />
           <div>
-            <label className="block text-xs font-medium text-[#3f3a33] mb-1.5">Provider API key</label>
+            <label className="block text-xs font-medium text-ink-soft mb-1.5">Provider API key</label>
             <input
               type="password"
               value={customApiKey}
               onChange={e => setCustomApiKey(e.target.value)}
               placeholder="Your provider API key"
-              className="w-full bg-[#f6f1e7] border border-[#ddd2bc] rounded-xl px-3 py-2 text-xs text-[#3f3a33] font-mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8a5a24]/50 focus-visible:ring-offset-2 focus-visible:ring-offset-[#f6f1e7] focus:border-[#8a5a24]"
+              className="w-full bg-paper border border-line rounded-xl px-3 py-2 text-xs text-ink-soft font-mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber/50 focus-visible:ring-offset-2 focus-visible:ring-offset-paper focus:border-amber"
             />
-            <p className="text-xs text-[#6f675c] mt-1">Stored in this browser, then forwarded only to your provider.</p>
+            <p className="text-xs text-ink-muted mt-1">Stored in this browser, then forwarded only to your provider.</p>
           </div>
 
           <ProviderTestButton
@@ -538,18 +526,18 @@ export function SettingsScreen({
           showToast('Writing service applied — refreshing your digest');
         }}
         disabled={loadingDigest}
-        className="w-full px-4 py-2 text-xs font-semibold rounded-xl bg-[#1c1a17]/10 border border-[#c9bc9f] text-[#1c1a17] hover:bg-[#1c1a17]/10 transition disabled:opacity-50"
+        className="w-full px-4 py-2 text-xs font-semibold rounded-xl bg-ink/10 border border-line-strong text-ink hover:bg-ink/10 transition disabled:opacity-50"
       >
         Save &amp; rebuild today’s edition
       </button>
     </div>
 
     {/* Deeper matching: optional embeddings that sharpen ranking, configured apart */}
-    <div className="space-y-3 rounded-2xl border border-[#d3c7ae] bg-[#e9e1cf] p-4">
-      <h4 className="text-[12px] font-semibold text-[#6f675c]">Deeper matching</h4>
+    <div className="space-y-3 rounded-2xl border border-line-soft bg-well p-4">
+      <h4 className="text-[12px] font-semibold text-ink-muted">Deeper matching</h4>
 
       <div>
-        <label htmlFor="topic-matching-service" className="block text-xs font-medium text-[#3f3a33] mb-1.5">Service</label>
+        <label htmlFor="topic-matching-service" className="block text-xs font-medium text-ink-soft mb-1.5">Service</label>
         <select
           id="topic-matching-service"
           value={embeddingProvider}
@@ -563,7 +551,7 @@ export function SettingsScreen({
               return current;
             });
           }}
-          className="w-full bg-[#f6f1e7] border border-[#ddd2bc] rounded-xl px-3 py-2 text-xs text-[#3f3a33] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8a5a24]/50 focus-visible:ring-offset-2 focus-visible:ring-offset-[#f6f1e7] focus:border-[#8a5a24] cursor-pointer"
+          className="w-full bg-paper border border-line rounded-xl px-3 py-2 text-xs text-ink-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber/50 focus-visible:ring-offset-2 focus-visible:ring-offset-paper focus:border-amber cursor-pointer"
         >
           <option value="openai-compatible">
             {`OpenAI or compatible service${(embeddingApiKey.trim() || (embeddingKeyMatchesChatProvider && customApiKey.trim())) ? '' : ' (needs a key)'}`}
@@ -573,7 +561,7 @@ export function SettingsScreen({
           </option>
           <option value="none">Off — use built-in matching</option>
         </select>
-        <p className="text-xs text-[#6f675c] mt-1">Matches by meaning, not just shared words.</p>
+        <p className="text-xs text-ink-muted mt-1">Matches by meaning, not just shared words.</p>
         {(() => {
           const hasEmbeddingKey = Boolean(embeddingApiKey.trim() || (embeddingKeyMatchesChatProvider && customApiKey.trim()));
           const hasEmbeddingBase = Boolean(embeddingBaseUrl.trim() || (embeddingKeyMatchesChatProvider && aiBaseUrl.trim()));
@@ -585,7 +573,7 @@ export function SettingsScreen({
                 : false;
           const serviceName = embeddingProvider === 'gemini' ? 'Google Gemini' : 'OpenAI-compatible service';
           return (
-            <p className={`text-xs mt-1 font-medium ${embeddingActive ? 'text-[#1c1a17]' : 'text-[#1c1a17]'}`}>
+            <p className={`text-xs mt-1 font-medium ${embeddingActive ? 'text-ink' : 'text-ink'}`}>
               {embeddingProvider === 'none'
                 ? 'Currently matching with: Built-in engine (no key needed).'
                 : embeddingActive
@@ -599,15 +587,15 @@ export function SettingsScreen({
       {embeddingProvider === 'openai-compatible' && (
         <>
           <div>
-            <label className="block text-xs font-medium text-[#3f3a33] mb-1.5">Provider URL</label>
+            <label className="block text-xs font-medium text-ink-soft mb-1.5">Provider URL</label>
             <input
               type="url"
               value={embeddingBaseUrl}
               onChange={e => setEmbeddingBaseUrl(e.target.value)}
               placeholder="https://api.openai.com/v1"
-              className="w-full bg-[#f6f1e7] border border-[#ddd2bc] rounded-xl px-3 py-2 text-xs text-[#3f3a33] font-mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8a5a24]/50 focus-visible:ring-offset-2 focus-visible:ring-offset-[#f6f1e7] focus:border-[#8a5a24]"
+              className="w-full bg-paper border border-line rounded-xl px-3 py-2 text-xs text-ink-soft font-mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber/50 focus-visible:ring-offset-2 focus-visible:ring-offset-paper focus:border-amber"
             />
-            <p className="text-xs text-[#6f675c] mt-1">Pick a provider below, or paste your own HTTPS API URL.</p>
+            <p className="text-xs text-ink-muted mt-1">Pick a provider below, or paste your own HTTPS API URL.</p>
             <div className="mt-2">
               <PresetChips
                 presets={MATCHING_PROVIDER_PRESETS}
@@ -637,28 +625,28 @@ export function SettingsScreen({
 
       {embeddingProvider === 'gemini' && (
         <div>
-          <label className="block text-xs font-medium text-[#3f3a33] mb-1.5">Matching model name</label>
+          <label className="block text-xs font-medium text-ink-soft mb-1.5">Matching model name</label>
           <input
             type="text"
             value={embeddingModel}
             onChange={e => setEmbeddingModel(e.target.value)}
             placeholder="gemini-embedding-001"
-            className="w-full bg-[#f6f1e7] border border-[#ddd2bc] rounded-xl px-3 py-2 text-xs text-[#3f3a33] font-mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8a5a24]/50 focus-visible:ring-offset-2 focus-visible:ring-offset-[#f6f1e7] focus:border-[#8a5a24]"
+            className="w-full bg-paper border border-line rounded-xl px-3 py-2 text-xs text-ink-soft font-mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber/50 focus-visible:ring-offset-2 focus-visible:ring-offset-paper focus:border-amber"
           />
         </div>
       )}
 
       {embeddingProvider !== 'none' && (
         <div>
-          <label className="block text-xs font-medium text-[#3f3a33] mb-1.5">Provider API key (optional)</label>
+          <label className="block text-xs font-medium text-ink-soft mb-1.5">Provider API key (optional)</label>
           <input
             type="password"
             value={embeddingApiKey}
             onChange={e => setEmbeddingApiKey(e.target.value)}
             placeholder="Optional — blank reuses the chat key"
-            className="w-full bg-[#f6f1e7] border border-[#ddd2bc] rounded-xl px-3 py-2 text-xs text-[#3f3a33] font-mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8a5a24]/50 focus-visible:ring-offset-2 focus-visible:ring-offset-[#f6f1e7] focus:border-[#8a5a24]"
+            className="w-full bg-paper border border-line rounded-xl px-3 py-2 text-xs text-ink-soft font-mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber/50 focus-visible:ring-offset-2 focus-visible:ring-offset-paper focus:border-amber"
           />
-          <p className="text-xs text-[#6f675c] mt-1">Stored in this browser. HTTPS only.</p>
+          <p className="text-xs text-ink-muted mt-1">Stored in this browser. HTTPS only.</p>
         </div>
       )}
 
@@ -681,7 +669,7 @@ export function SettingsScreen({
             showToast('Matching service applied — re-ranking your digest');
           }}
           disabled={loadingDigest}
-          className="w-full px-4 py-2 text-xs font-semibold rounded-xl bg-[#1c1a17]/10 border border-[#c9bc9f] text-[#1c1a17] hover:bg-[#1c1a17]/10 transition disabled:opacity-50"
+          className="w-full px-4 py-2 text-xs font-semibold rounded-xl bg-ink/10 border border-line-strong text-ink hover:bg-ink/10 transition disabled:opacity-50"
         >
           Save &amp; re-rank today’s stories
         </button>
@@ -699,15 +687,15 @@ export function SettingsScreen({
   >
     {/* How each edition is built: the same two controls that sit behind the pill on
         Today, gathered here where a reader looks for a preference rather than a view. */}
-    <div className="space-y-4 rounded-2xl border border-[#d3c7ae] bg-[#e9e1cf] p-4">
+    <div className="space-y-4 rounded-2xl border border-line-soft bg-well p-4">
       <div>
-        <span className="block text-xs font-medium text-[#3f3a33] mb-2">Stories per edition</span>
+        <span className="block text-xs font-medium text-ink-soft mb-2">Stories per edition</span>
         <DoseRow ariaLabel={'Stories per edition in settings'} itemCount={itemCount} onPick={setItemCount} />
       </div>
       <div>
-        <label htmlFor="serendipity-slider-settings" className="flex items-baseline justify-between text-xs font-medium text-[#3f3a33]">
+        <label htmlFor="serendipity-slider-settings" className="flex items-baseline justify-between text-xs font-medium text-ink-soft">
           <span>Serendipity</span>
-          <span className="font-semibold text-[#1c1a17] tabular-nums">{serendipityDial}%</span>
+          <span className="font-semibold text-ink tabular-nums">{serendipityDial}%</span>
         </label>
         <input
           id="serendipity-slider-settings"
@@ -717,14 +705,14 @@ export function SettingsScreen({
           value={serendipityDial}
           onChange={event => setSerendipityDial(Number(event.target.value))}
           aria-valuetext={`${serendipityDial}% outside your usual interests`}
-          className="mt-2 w-full accent-[#8a5a24] cursor-pointer"
+          className="mt-2 w-full accent-amber cursor-pointer"
         />
-        <p className="mt-1 text-xs leading-relaxed text-[#6f675c]">{loadingDigest ? 'Rebuilding your edition…' : 'of the edition comes from outside your usual interests'}</p>
+        <p className="mt-1 text-xs leading-relaxed text-ink-muted">{loadingDigest ? 'Rebuilding your edition…' : 'of the edition comes from outside your usual interests'}</p>
       </div>
     </div>
 
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <p className="text-xs text-[#6f675c]">
+      <p className="text-xs text-ink-muted">
         {semanticFeedback.filter(item => item.vote === 'like').length} liked, {semanticFeedback.filter(item => item.vote === 'dislike').length} disliked
       </p>
       {(semanticFeedback.length > 0 || signals.moreIds.length > 0 || signals.lessIds.length > 0) && (
@@ -746,8 +734,8 @@ export function SettingsScreen({
           }}
           className={`text-xs transition shrink-0 ${
             pendingReset
-              ? 'text-[#1c1a17] font-semibold'
-              : 'text-[#6f675c] hover:text-[#1c1a17]'
+              ? 'text-ink font-semibold'
+              : 'text-ink-muted hover:text-ink'
           }`}
         >
           {pendingReset ? 'Tap again to confirm reset' : 'Reset profile'}
@@ -758,15 +746,15 @@ export function SettingsScreen({
     <button
       type="button"
       onClick={openSetupWizard}
-      className="w-full px-3 py-2 rounded-xl bg-[#e9e1cf] border border-[#ddd2bc] text-xs font-medium text-[#1c1a17] hover:border-[#1c1a17] hover:text-[#1c1a17] transition flex items-center justify-center gap-1.5"
+      className="w-full px-3 py-2 rounded-xl bg-well border border-line text-xs font-medium text-ink hover:border-ink hover:text-ink transition flex items-center justify-center gap-1.5"
     >
       <GraduationCap className="w-3.5 h-3.5" />
       <span>{semanticFeedback.length > 0 ? 'Teach Curator with more articles' : 'Teach Curator with articles'}</span>
     </button>
 
-    <div className="p-3 rounded-xl bg-[#e9e1cf] border border-[#ddd2bc] text-xs text-[#3f3a33]">
+    <div className="p-3 rounded-xl bg-well border border-line text-xs text-ink-soft">
       <div className="flex items-center gap-2 font-medium">
-        <span className={`w-2 h-2 rounded-full ${embeddingProvider === 'none' || semanticServiceReady ? 'bg-[#1c1a17]' : 'bg-[#1c1a17]'}`} />
+        <span className={`w-2 h-2 rounded-full ${embeddingProvider === 'none' || semanticServiceReady ? 'bg-ink' : 'bg-ink'}`} />
         {embeddingProvider === 'none'
           ? 'Built-in topic matching is active'
           : semanticServiceReady
@@ -774,7 +762,7 @@ export function SettingsScreen({
             : 'Built-in matching — add a service key for richer matching'}
       </div>
       {semanticSummary && (
-        <p className="text-xs text-[#6f675c] mt-2">
+        <p className="text-xs text-ink-muted mt-2">
           Last digest, {semanticSummary.feedbackExamples} vote example{semanticSummary.feedbackExamples === 1 ? '' : 's'},{' '}
           {semanticSummary.providerVectors > 0
             ? `${semanticSummary.providerVectors} AI-matched stories`
@@ -782,8 +770,8 @@ export function SettingsScreen({
           {semanticSummary.deprioritized} down-ranked
         </p>
       )}
-      <details className="mt-2 text-xs text-[#6f675c]">
-        <summary className="cursor-pointer font-medium text-[#3f3a33]">What happens to my data?</summary>
+      <details className="mt-2 text-xs text-ink-muted">
+        <summary className="cursor-pointer font-medium text-ink-soft">What happens to my data?</summary>
         <p className="mt-2 leading-relaxed">
           Votes and excerpts stay in this browser and are sent to Curator's server for ranking. External
           matching also sends them to your provider; nothing is stored in a database.
@@ -807,14 +795,14 @@ export function SettingsScreen({
     />
   </SettingsSection>
 
-  <details className="order-last group border border-[#d3c7ae] bg-[#efe8d6] open:border-[#b9ad97]">
+  <details className="order-last group border border-line-soft bg-panel open:border-line-deep">
     <summary className="flex cursor-pointer list-none items-start gap-2.5 px-5 py-4 [&::-webkit-details-marker]:hidden">
-      <HardDrive className="mt-0.5 h-4 w-4 shrink-0 text-[#1c1a17]" />
+      <HardDrive className="mt-0.5 h-4 w-4 shrink-0 text-ink" />
       <span className="min-w-0 flex-1">
-        <span className="block font-serif text-[1.05rem] font-semibold leading-tight text-[#1c1a17] [overflow-wrap:break-word]">Library &amp; app controls</span>
-        <span className="mt-1 block text-xs leading-snug text-[#6f675c] [overflow-wrap:break-word]">Backups, storage &amp; reset</span>
+        <span className="block font-serif text-[1.05rem] font-semibold leading-tight text-ink [overflow-wrap:break-word]">Library &amp; app controls</span>
+        <span className="mt-1 block text-xs leading-snug text-ink-muted [overflow-wrap:break-word]">Backups, storage &amp; reset</span>
       </span>
-      <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 text-[#6f675c] transition-transform group-open:rotate-180" />
+      <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 text-ink-muted transition-transform group-open:rotate-180" />
     </summary>
     <div className="space-y-4 px-5 pb-5">
   {/* The library, in and out, and what the browser holds of it. Storage used to be a second
@@ -825,7 +813,7 @@ export function SettingsScreen({
     title="Your library"
     meta={storageReport ? formatBytes(storageReport.totalBytes) : 'In this browser'}
   >
-    <p className="text-xs leading-relaxed text-[#6f675c]">
+    <p className="text-xs leading-relaxed text-ink-muted">
       Everything Curator knows about your reading lives in this browser: the votes that shape
       the ranking, your saved pieces and your reading history. Keep a copy, and you can bring
       it back on another device or after clearing this one. In Chrome or Edge, the first export
@@ -835,14 +823,14 @@ export function SettingsScreen({
       <button
         type="button"
         onClick={() => void handleExportBackup()}
-        className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[#d3c7ae] px-3.5 text-xs font-medium text-[#3f3a33] transition hover:border-[#1c1a17] hover:text-[#1c1a17]"
+        className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-line-soft px-3.5 text-xs font-medium text-ink-soft transition hover:border-ink hover:text-ink"
       >
         Export a copy
       </button>
       <button
         type="button"
         onClick={() => restoreInputRef.current?.click()}
-        className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[#d3c7ae] px-3.5 text-xs font-medium text-[#3f3a33] transition hover:border-[#1c1a17] hover:text-[#1c1a17]"
+        className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-line-soft px-3.5 text-xs font-medium text-ink-soft transition hover:border-ink hover:text-ink"
       >
         Restore from a backup
       </button>
@@ -859,21 +847,21 @@ export function SettingsScreen({
       />
     </div>
     {restoreError && (
-      <p role="alert" className="mt-2 text-xs leading-relaxed text-[#1c1a17]">{restoreError}</p>
+      <p role="alert" className="mt-2 text-xs leading-relaxed text-ink">{restoreError}</p>
     )}
 
     {/* A copy the reader does not have to remember to make: one file they choose,
         rewritten in place whenever settings or the library change. */}
     <div className="mt-5 space-y-2 paper-rule pt-4">
-      <h4 className="text-[12px] font-semibold text-[#6f675c]">Automatic backup</h4>
+      <h4 className="text-[12px] font-semibold text-ink-muted">Automatic backup</h4>
       {!autoBackup.state.supported ? (
-        <p className="text-xs leading-relaxed text-[#6f675c]">
+        <p className="text-xs leading-relaxed text-ink-muted">
           This browser cannot choose a backup folder, so Export a copy saves it the usual way.
           To keep a file on this computer up to date by itself, open Curator in Chrome or Edge.
         </p>
       ) : !autoBackup.state.fileName ? (
         <>
-          <p className="text-xs leading-relaxed text-[#6f675c]">
+          <p className="text-xs leading-relaxed text-ink-muted">
             Choose a file on this computer — your Documents folder, or wherever you keep
             backups — and Curator rewrites it as your settings and library change. It holds
             everything Export a copy would, including any API keys you entered, so keep it
@@ -882,16 +870,16 @@ export function SettingsScreen({
           <button
             type="button"
             onClick={() => void autoBackup.chooseFile()}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[#d3c7ae] px-3.5 text-xs font-medium text-[#3f3a33] transition hover:border-[#1c1a17] hover:text-[#1c1a17]"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-line-soft px-3.5 text-xs font-medium text-ink-soft transition hover:border-ink hover:text-ink"
           >
             Back up to a file…
           </button>
         </>
       ) : (
         <>
-          <p role="status" className="text-xs leading-relaxed text-[#6f675c]">
+          <p role="status" className="text-xs leading-relaxed text-ink-muted">
             Curator keeps{' '}
-            <span className="font-medium text-[#3f3a33] [overflow-wrap:break-word]">{autoBackup.state.fileName}</span>{' '}
+            <span className="font-medium text-ink-soft [overflow-wrap:break-word]">{autoBackup.state.fileName}</span>{' '}
             up to date.
             {autoBackup.state.saving
               ? ' Writing…'
@@ -900,7 +888,7 @@ export function SettingsScreen({
                 : ' Nothing written yet.'}
           </p>
           {autoBackup.state.needsPermission && (
-            <p className="text-xs leading-relaxed text-[#6f675c]">
+            <p className="text-xs leading-relaxed text-ink-muted">
               This browser asks for access again when Curator is reopened. Reconnect to carry
               on updating the file.
             </p>
@@ -910,7 +898,7 @@ export function SettingsScreen({
               <button
                 type="button"
                 onClick={() => void autoBackup.reconnect()}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[#d3c7ae] px-3.5 text-xs font-medium text-[#3f3a33] transition hover:border-[#1c1a17] hover:text-[#1c1a17]"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-line-soft px-3.5 text-xs font-medium text-ink-soft transition hover:border-ink hover:text-ink"
               >
                 Reconnect backup file
               </button>
@@ -918,7 +906,7 @@ export function SettingsScreen({
               <button
                 type="button"
                 onClick={() => void autoBackup.saveNow()}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[#d3c7ae] px-3.5 text-xs font-medium text-[#3f3a33] transition hover:border-[#1c1a17] hover:text-[#1c1a17]"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-line-soft px-3.5 text-xs font-medium text-ink-soft transition hover:border-ink hover:text-ink"
               >
                 Back up now
               </button>
@@ -926,7 +914,7 @@ export function SettingsScreen({
             <button
               type="button"
               onClick={() => void autoBackup.stop()}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[#d3c7ae] px-3.5 text-xs font-medium text-[#3f3a33] transition hover:border-[#1c1a17] hover:text-[#1c1a17]"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-line-soft px-3.5 text-xs font-medium text-ink-soft transition hover:border-ink hover:text-ink"
             >
               Stop backing up
             </button>
@@ -934,33 +922,33 @@ export function SettingsScreen({
         </>
       )}
       {autoBackup.state.error && (
-        <p role="alert" className="text-xs leading-relaxed text-[#1c1a17]">{autoBackup.state.error}</p>
+        <p role="alert" className="text-xs leading-relaxed text-ink">{autoBackup.state.error}</p>
       )}
     </div>
 
     {/* What the browser is holding, and the largest part of it that can be dropped. */}
     <div className="mt-5 space-y-3 paper-rule pt-4">
-      <h4 className="text-[12px] font-semibold text-[#6f675c]">Storage</h4>
+      <h4 className="text-[12px] font-semibold text-ink-muted">Storage</h4>
       {storageReport && storageReport.entries.length > 0 ? (
         <ul className="space-y-1">
           {storageReport.entries.slice(0, 5).map(entry => (
             <li key={entry.key} className="flex items-baseline justify-between gap-3 text-xs">
-              <span className="min-w-0 flex-1 truncate text-[#3f3a33]">{entry.label}</span>
-              <span className="shrink-0 tabular-nums text-[#6f675c]">{formatBytes(entry.bytes)}</span>
+              <span className="min-w-0 flex-1 truncate text-ink-soft">{entry.label}</span>
+              <span className="shrink-0 tabular-nums text-ink-muted">{formatBytes(entry.bytes)}</span>
             </li>
           ))}
         </ul>
       ) : (
-        <p className="text-xs text-[#6f675c]">Nothing stored yet.</p>
+        <p className="text-xs text-ink-muted">Nothing stored yet.</p>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="max-w-sm text-[11px] leading-relaxed text-[#6f675c]">
+        <p className="max-w-sm text-[11px] leading-relaxed text-ink-muted">
           Saved article text is the largest item, and the only part that can be fetched again.
         </p>
         <button
           type="button"
           onClick={freeStorageSpace}
-          className="inline-flex min-h-11 shrink-0 items-center rounded-xl border border-[#d3c7ae] px-3.5 text-xs font-medium text-[#3f3a33] transition hover:border-[#1c1a17] hover:text-[#1c1a17]"
+          className="inline-flex min-h-11 shrink-0 items-center rounded-xl border border-line-soft px-3.5 text-xs font-medium text-ink-soft transition hover:border-ink hover:text-ink"
         >
           Free up space
         </button>
@@ -974,10 +962,10 @@ export function SettingsScreen({
     meta="Destructive actions"
   >
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 rounded-2xl border border-[#c9bc9f] bg-[#ece4d1] p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-2xl border border-line-strong bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <p className="text-sm font-medium text-[#1c1a17]">Reset all sources</p>
-          <p className="mt-1 text-xs leading-relaxed text-[#6f675c]">
+          <p className="text-sm font-medium text-ink">Reset all sources</p>
+          <p className="mt-1 text-xs leading-relaxed text-ink-muted">
             Delete all {sources.length} subscription{sources.length === 1 ? '' : 's'} and their unread markers. Saved articles and preferences stay.
           </p>
         </div>
@@ -985,15 +973,15 @@ export function SettingsScreen({
           type="button"
           onClick={resetAllSources}
           disabled={sources.length === 0}
-          className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl border border-[#c9bc9f] px-3.5 text-xs font-semibold text-[#1c1a17] transition hover:bg-[#1c1a17]/10 disabled:cursor-not-allowed disabled:opacity-40"
+          className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl border border-line-strong px-3.5 text-xs font-semibold text-ink transition hover:bg-ink/10 disabled:cursor-not-allowed disabled:opacity-40"
         >
           Delete {sources.length} subscription{sources.length === 1 ? '' : 's'}
         </button>
       </div>
-      <div className="flex flex-col gap-3 rounded-2xl border border-[#c9bc9f] bg-[#ece4d1] p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-2xl border border-line-strong bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <p className="text-sm font-medium text-[#1c1a17]">Reset reading preferences</p>
-          <p className="mt-1 text-xs leading-relaxed text-[#6f675c]">
+          <p className="text-sm font-medium text-ink">Reset reading preferences</p>
+          <p className="mt-1 text-xs leading-relaxed text-ink-muted">
             Clear every vote that teaches the ranking, the signals built from them and the interests you declared. Feeds, saved stories and reading history stay.
           </p>
         </div>
@@ -1001,22 +989,22 @@ export function SettingsScreen({
           type="button"
           onClick={resetReadingPreferences}
           disabled={!hasReadingProfile}
-          className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl border border-[#c9bc9f] px-3.5 text-xs font-semibold text-[#1c1a17] transition hover:bg-[#1c1a17]/10 disabled:cursor-not-allowed disabled:opacity-40"
+          className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl border border-line-strong px-3.5 text-xs font-semibold text-ink transition hover:bg-ink/10 disabled:cursor-not-allowed disabled:opacity-40"
         >
           Clear votes and interests
         </button>
       </div>
-      <div className="flex flex-col gap-3 rounded-2xl border border-[#c9bc9f] bg-[#ece4d1] p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-2xl border border-line-strong bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <p className="text-sm font-medium text-[#1c1a17]">Factory reset</p>
-          <p className="mt-1 text-xs leading-relaxed text-[#6f675c]">
+          <p className="text-sm font-medium text-ink">Factory reset</p>
+          <p className="mt-1 text-xs leading-relaxed text-ink-muted">
             Permanently erase every Curator setting, subscription, saved story, API key and reading record in this browser. Starter feeds return on restart.
           </p>
         </div>
         <button
           type="button"
           onClick={factoryReset}
-          className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-[#ece4d1] px-3.5 text-xs font-semibold text-[#1c1a17] transition hover:bg-[#1c1a17]/10"
+          className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-surface px-3.5 text-xs font-semibold text-ink transition hover:bg-ink/10"
         >
           Erase everything in this browser
         </button>
@@ -1027,7 +1015,7 @@ export function SettingsScreen({
   {/* The embedded build identity and a manual comparison path to GitHub main. A rule and space
       above it close the card off, so it reads as this build's own footnote rather than as part
       of the destructive controls above it. */}
-  <div className="mt-1 border-t border-[#c9bc9f] pt-4">
+  <div className="mt-1 border-t border-line-strong pt-4">
     <BuildIdentity onExternalClick={handleExternalClick} />
   </div>
     </div>

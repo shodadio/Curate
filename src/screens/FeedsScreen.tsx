@@ -70,19 +70,19 @@ export function FeedsScreen({
             <button
               type="button"
               onClick={() => handleOpenFeedStream('all')}
-              className="flex flex-col items-center gap-2 group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8a5a24]/50 focus-visible:ring-offset-2 focus-visible:ring-offset-[#f6f1e7]"
+              className="flex flex-col items-center gap-2 group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber/50 focus-visible:ring-offset-2 focus-visible:ring-offset-paper"
             >
               <div className={`relative w-16 h-16 rounded-full p-0.5 transition-transform group-hover:scale-105 ${
                 !selectedFeedSource || selectedFeedSource === 'all'
-                  ? 'bg-[#1c1a17] ring-2 ring-[#1c1a17]/30'
-                  : 'bg-[#d8cdb4]'
+                  ? 'bg-ink ring-2 ring-ink/30'
+                  : 'bg-line-muted'
               }`}>
-                <div className="w-full h-full rounded-full bg-[#ece4d1] flex items-center justify-center overflow-hidden border-2 border-[#f6f1e7]">
-                  <span className="text-xs font-bold text-[#3f3a33]">ALL</span>
+                <div className="w-full h-full rounded-full bg-surface flex items-center justify-center overflow-hidden border-2 border-paper">
+                  <span className="text-xs font-bold text-ink-soft">ALL</span>
                 </div>
               </div>
               <span className={`text-xs font-medium max-w-[72px] truncate text-center ${
-                !selectedFeedSource || selectedFeedSource === 'all' ? 'text-[#1c1a17] font-semibold' : 'text-[#6f675c]'
+                !selectedFeedSource || selectedFeedSource === 'all' ? 'text-ink font-semibold' : 'text-ink-muted'
               }`}>
                 All Feeds
               </span>
@@ -97,17 +97,17 @@ export function FeedsScreen({
                   key={src.id}
                   type="button"
                   onClick={() => handleOpenFeedStream(src.title, src.id)}
-                  className="flex flex-col items-center gap-2 group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8a5a24]/50 focus-visible:ring-offset-2 focus-visible:ring-offset-[#f6f1e7]"
+                  className="flex flex-col items-center gap-2 group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber/50 focus-visible:ring-offset-2 focus-visible:ring-offset-paper"
                   title={isUnread ? `${src.title} (Unread)` : `${src.title} (Read)`}
                 >
                   <div className={`relative w-16 h-16 rounded-full p-0.5 transition-transform group-hover:scale-105 ${
                     isSelected
-                      ? 'bg-[#1c1a17] ring-2 ring-[#1c1a17]/30'
+                      ? 'bg-ink ring-2 ring-ink/30'
                       : isUnread
-                      ? 'bg-[#1c1a17]'
-                      : 'bg-[#d8cdb4]'
+                      ? 'bg-ink'
+                      : 'bg-line-muted'
                   }`}>
-                    <div className="w-full h-full rounded-full bg-[#ece4d1] flex items-center justify-center overflow-hidden border-2 border-[#f6f1e7] relative">
+                    <div className="w-full h-full rounded-full bg-surface flex items-center justify-center overflow-hidden border-2 border-paper relative">
                       {avatarUrl ? (
                         <img 
                           src={avatarUrl} 
@@ -121,19 +121,19 @@ export function FeedsScreen({
                           }}
                         />
                       ) : null}
-                      <span className={`feed-circle-initials text-xs font-bold ${avatarUrl ? 'hidden' : ''} ${isUnread ? 'text-[#1c1a17]' : 'text-[#6f675c]'}`}>
+                      <span className={`feed-circle-initials text-xs font-bold ${avatarUrl ? 'hidden' : ''} ${isUnread ? 'text-ink' : 'text-ink-muted'}`}>
                         {src.title.slice(0, 2).toUpperCase()}
                       </span>
                     </div>
                     {isUnread && !isSelected && (
                       <div 
-                        className="absolute top-0 right-0 w-3.5 h-3.5 rounded-full bg-[#1c1a17] border-2 border-[#f6f1e7] shadow-sm z-10"
+                        className="absolute top-0 right-0 w-3.5 h-3.5 rounded-full bg-ink border-2 border-paper shadow-sm z-10"
                         title="Unread entries"
                       />
                     )}
                   </div>
-                  <span className={`text-xs font-medium max-w-[76px] truncate text-center group-hover:text-[#1c1a17] transition-colors ${
-                    isSelected ? 'text-[#1c1a17] font-semibold' : isUnread ? 'text-[#3f3a33] font-semibold' : 'text-[#6f675c]'
+                  <span className={`text-xs font-medium max-w-[76px] truncate text-center group-hover:text-ink transition-colors ${
+                    isSelected ? 'text-ink font-semibold' : isUnread ? 'text-ink-soft font-semibold' : 'text-ink-muted'
                   }`}>
                     {getShortSourceTitle(src.title)}
                   </span>
@@ -146,10 +146,10 @@ export function FeedsScreen({
         {/* Stream Header */}
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
           <div className="min-w-0">
-            <h2 className="min-w-0 break-words font-serif text-[1.6rem] font-semibold leading-tight text-[#1c1a17]">
+            <h2 className="min-w-0 break-words font-serif text-[1.6rem] font-semibold leading-tight text-ink">
               {selectedFeedSource && selectedFeedSource !== 'all' ? selectedFeedSource : 'All feeds'}
             </h2>
-            <p className="mt-1 text-[12px] text-[#6f675c]">
+            <p className="mt-1 text-[12px] text-ink-muted">
               {view.summary}
             </p>
           </div>
@@ -162,7 +162,7 @@ export function FeedsScreen({
               <button
                 type="button"
                 onClick={returnToArticleFromFeed}
-                className="px-3 py-1.5 text-xs font-semibold rounded-xl bg-[#1c1a17] text-[#f6f1e7] hover:bg-[#3a352d] transition"
+                className="px-3 py-1.5 text-xs font-semibold rounded-xl bg-ink text-paper hover:bg-ink-hover transition"
               >
                 Back to article
               </button>
@@ -173,7 +173,7 @@ export function FeedsScreen({
                   setFeedReturnToSources(false);
                   setActiveTab('sources');
                 }}
-                className="px-3 py-1.5 text-xs font-medium rounded-xl bg-[#ece4d1] border border-[#ddd2bc] text-[#3f3a33] hover:text-[#1c1a17] transition"
+                className="px-3 py-1.5 text-xs font-medium rounded-xl bg-surface border border-line text-ink-soft hover:text-ink transition"
               >
                 Back to Sources
               </button>
@@ -182,7 +182,7 @@ export function FeedsScreen({
               type="button"
               onClick={() => handleRefreshAllFeeds()}
               disabled={refreshingAllFeeds}
-              className="px-3 py-1.5 text-xs font-medium rounded-xl bg-[#ece4d1] border border-[#ddd2bc] text-[#3f3a33] hover:text-[#1c1a17] hover:border-[#1c1a17] transition flex items-center gap-1.5 disabled:opacity-50"
+              className="px-3 py-1.5 text-xs font-medium rounded-xl bg-surface border border-line text-ink-soft hover:text-ink hover:border-ink transition flex items-center gap-1.5 disabled:opacity-50"
               title="Re-read every feed in your library"
               aria-label="Refresh all feeds"
             >
@@ -195,8 +195,8 @@ export function FeedsScreen({
               aria-pressed={recentOnly}
               className={`px-3 py-1.5 text-xs font-medium rounded-xl border transition flex items-center gap-1.5 ${
                 recentOnly
-                  ? 'bg-[#1c1a17] border-[#1c1a17] text-[#f6f1e7]'
-                  : 'bg-[#ece4d1] border-[#ddd2bc] text-[#3f3a33] hover:text-[#1c1a17] hover:border-[#1c1a17]'
+                  ? 'bg-ink border-ink text-paper'
+                  : 'bg-surface border-line text-ink-soft hover:text-ink hover:border-ink'
               }`}
               title={recentOnly ? 'Show every entry' : 'Show only the last 24 hours'}
             >
@@ -207,17 +207,17 @@ export function FeedsScreen({
               <button
                 type="button"
                 onClick={markAllSourcesAsRead}
-                className="px-3 py-1.5 text-xs font-medium rounded-xl bg-[#ece4d1] border border-[#ddd2bc] text-[#3f3a33] hover:text-[#1c1a17] hover:border-[#1c1a17] transition flex items-center gap-1.5"
+                className="px-3 py-1.5 text-xs font-medium rounded-xl bg-surface border border-line text-ink-soft hover:text-ink hover:border-ink transition flex items-center gap-1.5"
                 title="Dismiss all unread marks"
               >
-                <CheckCheck className="w-3.5 h-3.5 text-[#1c1a17]" />
+                <CheckCheck className="w-3.5 h-3.5 text-ink" />
                 <span>Mark all read</span>
               </button>
             ) : (
               <button
                 type="button"
                 onClick={markAllSourcesAsUnread}
-                className="px-3 py-1.5 text-xs font-medium rounded-xl bg-[#ece4d1] border border-[#ddd2bc] text-[#6f675c] hover:text-[#3f3a33] transition"
+                className="px-3 py-1.5 text-xs font-medium rounded-xl bg-surface border border-line text-ink-muted hover:text-ink-soft transition"
                 title="Reset unread dots"
               >
                 Reset unread dots
@@ -228,7 +228,7 @@ export function FeedsScreen({
               <button
                 type="button"
                 onClick={() => handleOpenFeedStream('all')}
-                className="px-3 py-1.5 text-xs font-medium rounded-xl bg-[#ece4d1] border border-[#ddd2bc] text-[#3f3a33] hover:text-[#1c1a17] transition"
+                className="px-3 py-1.5 text-xs font-medium rounded-xl bg-surface border border-line text-ink-soft hover:text-ink transition"
               >
                 View all feeds
               </button>
@@ -238,30 +238,30 @@ export function FeedsScreen({
 
         {/* Article Stream */}
         {loading ? (
-          <div className="py-20 text-center text-[#6f675c] space-y-3">
-            <LoaderCircle className="w-6 h-6 animate-spin mx-auto text-[#6f675c]" />
+          <div className="py-20 text-center text-ink-muted space-y-3">
+            <LoaderCircle className="w-6 h-6 animate-spin mx-auto text-ink-muted" />
             <span className="sr-only">Loading feed stream</span>
           </div>
         ) : view.empty === 'no-subscriptions' || view.empty === 'no-entries' ? (
-          <div className="py-20 text-center text-[#6f675c] space-y-2">
+          <div className="py-20 text-center text-ink-muted space-y-2">
             <p className="text-sm">
               {view.empty === 'no-subscriptions' ? 'No subscriptions yet. Add or import sources to see stories here.' : 'No entries found for this feed.'}
             </p>
             <button
               type="button"
               onClick={() => view.empty === 'no-subscriptions' ? setActiveTab('sources') : handleOpenFeedStream('all')}
-              className="text-xs text-[#1c1a17] underline"
+              className="text-xs text-ink underline"
             >
               {view.empty === 'no-subscriptions' ? 'Manage sources' : 'Return to all feeds stream'}
             </button>
           </div>
         ) : view.empty === 'none-today' ? (
-          <div className="py-20 text-center text-[#6f675c] space-y-2">
+          <div className="py-20 text-center text-ink-muted space-y-2">
             <p className="text-sm">Nothing published in the last 24 hours.</p>
             <button
               type="button"
               onClick={toggleRecentOnly}
-              className="text-xs text-[#1c1a17] underline"
+              className="text-xs text-ink underline"
             >
               Show every entry
             </button>
@@ -273,14 +273,14 @@ export function FeedsScreen({
               <button
                 type="button"
                 onClick={showMore}
-                className="w-full min-h-11 rounded-xl border border-[#ddd2bc] px-3 text-xs font-medium text-[#3f3a33] transition hover:border-[#1c1a17] hover:text-[#1c1a17]"
+                className="w-full min-h-11 rounded-xl border border-line px-3 text-xs font-medium text-ink-soft transition hover:border-ink hover:text-ink"
               >
                 Show {view.nextPageSize} more entries
-                <span className="text-[#6f675c]">, {view.remaining} left</span>
+                <span className="text-ink-muted">, {view.remaining} left</span>
               </button>
             )}
             {filling && (
-              <p className="flex items-center gap-1.5 text-[11px] text-[#6f675c]">
+              <p className="flex items-center gap-1.5 text-[11px] text-ink-muted">
                 <LoaderCircle className="w-3 h-3 animate-spin" />
                 <span>Still reading your other feeds…</span>
               </p>
@@ -289,8 +289,8 @@ export function FeedsScreen({
                 every feed has been read, and the view withholds it while filling. */}
             {view.footer && (
               <footer className="pt-2">
-                <div aria-hidden="true" className="h-px w-full bg-[#1c1a17]/15" />
-                <p className="pt-3 text-center text-[11px] text-[#6f675c]">
+                <div aria-hidden="true" className="h-px w-full bg-ink/15" />
+                <p className="pt-3 text-center text-[11px] text-ink-muted">
                   {view.footer}
                 </p>
               </footer>

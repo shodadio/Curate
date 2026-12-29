@@ -11,7 +11,7 @@ Curator turns RSS and Atom sources into a finite daily reading edition. It ranks
 
 - Choose a daily edition size and adjust it with **More like this**, **Fewer like this**, and **Serendipity**.
 - Add feeds by address, discover publications, or import and export OPML.
-- Read cleaned article text, listen with read-aloud, and save articles for later.
+- Read cleaned article text, listen with device, downloaded Piper, or Google Gemini voices, and save articles for later.
 - Search saved articles, revisit recent editions, and back up or restore your library.
 - Use the built-in ranking engine without an API key; optional AI providers can be configured in Settings.
 - Install Curator as a progressive web app.
@@ -31,11 +31,11 @@ Open [http://localhost:3000](http://localhost:3000). Set `PORT` to use a differe
 
 ## Configuration
 
-Most readers can use Curator without server configuration. Configure an AI provider in **Settings** if you want provider-assisted curation or embeddings.
+Most readers can use Curator without server configuration. Google TTS, provider-assisted curation, and embeddings use the optional server-side Gemini key; all readers share its quota. Other AI providers can be configured in **Settings**.
 
 Optional server environment variables:
 
-- `GEMINI_API_KEY` — server-side Gemini features.
+- `GEMINI_API_KEY` — shared server-side Gemini TTS, curation, search, and embedding features.
 - `APIFY_TOKEN` — web search fallback for source discovery; usage may incur charges.
 - `ALLOW_SERVER_KEY=1` — allows public source discovery to use the server's Gemini key. Enable only on a deployment you control or protect.
 - `TRUST_PROXY=1` — use only when running behind a trusted reverse proxy.

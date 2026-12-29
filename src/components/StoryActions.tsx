@@ -36,7 +36,7 @@ export function StoryActions({
       <button
         type="button"
         onClick={(event) => { event.stopPropagation(); onRead(); }}
-        className="inline-flex min-h-11 shrink-0 items-center gap-1.5 text-xs font-semibold text-[#1c1a17] transition-colors hover:underline hover:underline-offset-4 sm:text-sm"
+        className="inline-flex min-h-11 shrink-0 items-center gap-1.5 text-xs font-semibold text-ink transition-colors hover:underline hover:underline-offset-4 sm:text-sm"
       >
         Read in Curator <ArrowRight className="h-4 w-4 shrink-0" />
       </button>
@@ -46,7 +46,7 @@ export function StoryActions({
         target="_blank"
         rel="noopener noreferrer"
         onClick={onOriginal}
-        className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full bg-[#1c1a17]/[0.06] text-xs font-medium text-[#3f3a33] transition-colors hover:bg-[#1c1a17]/10 hover:text-[#1c1a17] sm:min-w-0 sm:justify-start sm:bg-transparent sm:px-1 sm:text-[#6f675c] sm:hover:bg-[#1c1a17]/5"
+        className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full bg-ink/[0.06] text-xs font-medium text-ink-soft transition-colors hover:bg-ink/10 hover:text-ink sm:min-w-0 sm:justify-start sm:bg-transparent sm:px-1 sm:text-ink-muted sm:hover:bg-ink/5"
         title={`Read the original on ${source}`}
         aria-label={`Read original on ${source}`}
       >
@@ -58,8 +58,8 @@ export function StoryActions({
         type="button"
         onClick={(event) => { event.stopPropagation(); onSave(); }}
         aria-pressed={isSaved}
-        className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full text-xs font-medium transition-colors hover:bg-[#1c1a17]/10 hover:text-[#1c1a17] sm:min-w-0 sm:justify-start sm:px-1 ${
-          isSaved ? 'bg-[#1c1a17]/15 text-[#1c1a17] sm:bg-transparent' : 'bg-[#1c1a17]/[0.06] text-[#3f3a33] sm:bg-transparent sm:text-[#6f675c] sm:hover:bg-[#1c1a17]/5'
+        className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full text-xs font-medium transition-colors hover:bg-ink/10 hover:text-ink sm:min-w-0 sm:justify-start sm:px-1 ${
+          isSaved ? 'bg-ink/15 text-ink sm:bg-transparent' : 'bg-ink/[0.06] text-ink-soft sm:bg-transparent sm:text-ink-muted sm:hover:bg-ink/5'
         }`}
         title={isSaved ? 'Remove from saved' : 'Save for later'}
         aria-label={isSaved ? `Remove "${title}" from saved` : `Save "${title}" for later`}

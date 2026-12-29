@@ -54,16 +54,85 @@
   --font-mono: 'Inter', ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
+@theme inline {
+  --color-paper: var(--app-paper);
+  --color-paper-bright: var(--app-paper-bright);
+  --color-ink: var(--app-ink);
+  --color-ink-soft: var(--app-ink-soft);
+  --color-ink-muted: var(--app-ink-muted);
+  --color-ink-faint: var(--app-ink-faint);
+  --color-ink-placeholder: var(--app-ink-placeholder);
+  --color-surface: var(--app-surface);
+  --color-well: var(--app-well);
+  --color-panel: var(--app-panel);
+  --color-line: var(--app-line);
+  --color-line-soft: var(--app-line-soft);
+  --color-line-strong: var(--app-line-strong);
+  --color-line-muted: var(--app-line-muted);
+  --color-line-deep: var(--app-line-deep);
+  --color-amber: var(--app-amber);
+  --color-ink-hover: var(--app-ink-hover);
+  --color-scrim: var(--app-scrim);
+}
+
 /* The edition is paper, not slate: the browsing screens (Today, Feeds, Saved, Sources,
-   Settings) are a printed page — ink #1c1a17 on #f6f1e7 — so they read in black and white.
-   The single amber accent (#8a5a24, shared with the reader's light theme) marks publication
-   credits, the editor's outside-the-bubble flag, and focus rings. Other states (saved, read,
-   synced, failed, unread) are weight, a mark, or a word. */
+   Settings) are a printed page — ink on warm stock — so they read in black and white.
+   The single amber accent marks publication credits, the editor's outside-the-bubble flag,
+   and focus rings. Other states (saved, read, synced, failed, unread) are weight, a mark,
+   or a word.
+
+   Night edition is the reader's Soft dark carried through the rest of the app: the same
+   slate ground, soft ink and amber accent, so closing an article no longer flashes a cream
+   page. Everything here is a semantic colour token; screens never name a raw colour. */
+:root {
+  --app-paper: #f6f1e7;
+  --app-paper-bright: #fffdf7;
+  --app-ink: #1c1a17;
+  --app-ink-soft: #3f3a33;
+  --app-ink-muted: #6f675c;
+  --app-ink-faint: #8a8175;
+  --app-ink-placeholder: #9a9080;
+  --app-surface: #ece4d1;
+  --app-well: #e9e1cf;
+  --app-panel: #efe8d6;
+  --app-line: #ddd2bc;
+  --app-line-soft: #d3c7ae;
+  --app-line-strong: #c9bc9f;
+  --app-line-muted: #d8cdb4;
+  --app-line-deep: #b9ad97;
+  --app-amber: #8a5a24;
+  --app-ink-hover: #3a352d;
+  --app-scrim: #11100e;
+  color-scheme: light;
+}
+
+:root[data-app-theme="night"] {
+  --app-paper: #1a1d24;
+  --app-paper-bright: #20242c;
+  --app-ink: #d8d6d0;
+  --app-ink-soft: #b8b7b3;
+  --app-ink-muted: #8c8f96;
+  --app-ink-faint: #858a94;
+  --app-ink-placeholder: #838892;
+  --app-surface: #21252e;
+  --app-well: #252a34;
+  --app-panel: #1e2229;
+  --app-line: #343942;
+  --app-line-soft: #3b414c;
+  --app-line-strong: #4a5060;
+  --app-line-muted: #2f343e;
+  --app-line-deep: #5b6271;
+  --app-amber: #d9a55f;
+  --app-ink-hover: #c4c2bd;
+  --app-scrim: #05070b;
+  color-scheme: dark;
+}
+
 html,
 body,
 #root {
-  background-color: #f6f1e7;
-  color: #1c1a17;
+  background-color: var(--app-paper);
+  color: var(--app-ink);
   overflow-x: hidden;
   overflow-x: clip;
   width: 100%;
@@ -77,8 +146,8 @@ body,
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, system-ui, sans-serif;
   letter-spacing: -0.012em;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-  background-color: #f6f1e7;
-  color-scheme: light;
+  background-color: var(--app-paper);
+  color: var(--app-ink);
 }
 
 body {
@@ -113,7 +182,7 @@ body {
 /* The dock is a row of buttons on a dark pill, so it takes the app's accent as its focus ring.
    The browser's default blue rectangle read as a rendering fault rather than a focus cue. */
 .safe-dock button:focus-visible {
-  outline: 2px solid #8a5a24;
+  outline: 2px solid var(--app-amber);
   outline-offset: 2px;
   border-radius: 0.85rem;
 }
@@ -145,7 +214,7 @@ body {
    A standalone divider draws the same pair with two spans, the way the masthead does. */
 .paper-rule {
   position: relative;
-  border-top: 2px solid rgba(28, 26, 23, 0.5);
+  border-top: 2px solid color-mix(in srgb, var(--app-ink) 50%, transparent);
 }
 
 .paper-rule::before {
@@ -155,7 +224,7 @@ body {
   left: 0;
   right: 0;
   height: 1px;
-  background-color: rgba(28, 26, 23, 0.2);
+  background-color: color-mix(in srgb, var(--app-ink) 20%, transparent);
   pointer-events: none;
 }
 
@@ -165,7 +234,7 @@ body {
    the page already keeps below the heading, so the two rules stay 3px apart there too. */
 .paper-rule-bottom {
   position: relative;
-  border-bottom: 2px solid rgba(28, 26, 23, 0.5);
+  border-bottom: 2px solid color-mix(in srgb, var(--app-ink) 50%, transparent);
 }
 
 .paper-rule-bottom::after {
@@ -175,7 +244,7 @@ body {
   left: 0;
   right: 0;
   height: 1px;
-  background-color: rgba(28, 26, 23, 0.2);
+  background-color: color-mix(in srgb, var(--app-ink) 20%, transparent);
   pointer-events: none;
 }
 
@@ -211,7 +280,7 @@ body {
   justify-content: center;
   width: 2.75rem;
   height: 2.75rem;
-  color: #3f3a33;
+  color: var(--app-ink-soft);
   -webkit-tap-highlight-color: transparent;
   transition: color 140ms ease;
 }
@@ -222,18 +291,18 @@ body {
   justify-content: center;
   width: 2.25rem;
   height: 2.25rem;
-  border: 1px solid rgba(28, 26, 23, 0.28);
+  border: 1px solid color-mix(in srgb, var(--app-ink) 28%, transparent);
   border-radius: 2px;
   transition: border-color 140ms ease, background-color 140ms ease;
 }
 
 .masthead-control:hover {
-  color: #1c1a17;
+  color: var(--app-ink);
 }
 
 .masthead-control:hover .masthead-stamp {
-  border-color: rgba(28, 26, 23, 0.6);
-  background-color: rgba(28, 26, 23, 0.05);
+  border-color: color-mix(in srgb, var(--app-ink) 60%, transparent);
+  background-color: color-mix(in srgb, var(--app-ink) 5%, transparent);
 }
 
 /* Under the finger, and on the page the control stands for (Settings is marked
@@ -241,8 +310,8 @@ body {
    mark carries the state instead of the glyph alone. */
 .masthead-control:active .masthead-stamp,
 .masthead-control[aria-pressed="true"] .masthead-stamp {
-  border-color: rgba(28, 26, 23, 0.6);
-  background-color: rgba(28, 26, 23, 0.08);
+  border-color: color-mix(in srgb, var(--app-ink) 60%, transparent);
+  background-color: color-mix(in srgb, var(--app-ink) 8%, transparent);
 }
 
 .masthead-control:disabled {
@@ -250,7 +319,7 @@ body {
 }
 
 .masthead-control:focus-visible {
-  outline: 2px solid #8a5a24;
+  outline: 2px solid var(--app-amber);
   outline-offset: 2px;
   border-radius: 2px;
 }
@@ -395,7 +464,7 @@ body {
 
 /* Publication names should read as clear credits across every story surface. */
 .publication-title {
-  color: #8a5a24;
+  color: var(--reader-accent, var(--app-amber));
   font-weight: 700;
 }
 
