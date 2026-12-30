@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 
 interface SettingsSectionProps {
@@ -7,15 +7,23 @@ interface SettingsSectionProps {
   title: string;
   /** Short status shown on the collapsed row, so the section is useful without opening it. */
   meta?: ReactNode;
+  defaultOpen?: boolean;
   children: ReactNode;
 }
 
 // One collapsible Settings section: the title is always visible, the detail is one click away.
 // It is a ruled block on the page rather than a card floating above it — a printed corner, a
 // single hairline around it, and the same warm stock the masthead sits on.
-export function SettingsSection({ id, icon, title, meta, children }: SettingsSectionProps) {
+export function SettingsSection({ id, icon, title, meta, defaultOpen = false, children }: SettingsSectionProps) {
+  const detailsRef = useRef<HTMLDetailsElement | null>(null);
+
+  useEffect(() => {
+    if (defaultOpen && detailsRef.current) detailsRef.current.open = true;
+  }, [defaultOpen]);
+
   return (
     <details
+      ref={detailsRef}
       id={id}
       className="group scroll-mt-6 border border-line-soft bg-panel open:border-line-deep open:bg-surface"
     >

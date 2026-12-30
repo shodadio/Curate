@@ -39,7 +39,7 @@ export function SourceFeedLink({
             src={avatarUrl}
             alt=""
             loading="lazy"
-            className="w-full h-full object-cover rounded-full"
+            className="w-full h-full object-cover rounded-full opacity-85 saturate-[.75]"
             onLoad={onAvatarLoad}
             onError={(e) => {
               (e.currentTarget as HTMLElement).style.display = 'none';

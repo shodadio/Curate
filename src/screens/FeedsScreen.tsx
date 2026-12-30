@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { CalendarDays, CheckCheck, LoaderCircle, RefreshCw } from 'lucide-react';
+import { AlertCircle, CalendarDays, CheckCheck, LoaderCircle, RefreshCw } from 'lucide-react';
 
 import type { DigestItem, SourceItem, TabId } from '../types';
 import { useFeedsScreen } from './useFeedsScreen';
@@ -9,6 +9,8 @@ interface FeedsScreenProps {
   loading: boolean;
   // True once the first slice is on screen while the rest of the library is still being read.
   filling: boolean;
+  error: string | null;
+  onRetry: () => void;
   renderKey: number;
   sources: SourceItem[];
   selectedFeedSource: string | null;
@@ -23,11 +25,25 @@ interface FeedsScreenProps {
   handleRefreshAllFeeds: () => Promise<void>;
   markAllSourcesAsRead: () => void;
   markAllSourcesAsUnread: () => void;
-  markTinyIcon: (event: React.SyntheticEvent<HTMLImageElement>) => void;
-  getSourceAvatar: (feedUrl?: string) => string | undefined;
-  getShortSourceTitle: (title: string) => string;
   renderStoryEntry: (item: DigestItem, inSavedQueue: boolean) => ReactNode;
 }
+
+const FeedSkeleton = () => (
+  <div className="space-y-8" aria-hidden="true">
+    {[0, 1, 2, 3].map(index => (
+      <div key={index} className={index === 0 ? '' : 'border-t border-line pt-5'}>
+        <div className="flex items-baseline justify-between gap-3">
+          <div className="h-3 w-32 animate-pulse rounded bg-line-muted" />
+          <div className="h-3 w-16 animate-pulse rounded bg-line-muted" />
+        </div>
+        <div className="mt-3 h-6 w-4/5 animate-pulse rounded bg-line-muted" />
+        <div className="mt-2 h-6 w-2/3 animate-pulse rounded bg-line-muted" />
+        <div className="mt-3 h-4 w-full animate-pulse rounded bg-line-muted" />
+        <div className="mt-2 h-4 w-5/6 animate-pulse rounded bg-line-muted" />
+      </div>
+    ))}
+  </div>
+);
 
 // The stream of what the reader follows, newest first, with the 24-hour filter and its paging.
 // The filter and page size live in its hook, so changing them re-renders this screen alone.
@@ -35,6 +51,8 @@ export function FeedsScreen({
   articles,
   loading,
   filling,
+  error,
+  onRetry,
   renderKey,
   sources,
   selectedFeedSource,
@@ -49,9 +67,6 @@ export function FeedsScreen({
   handleRefreshAllFeeds,
   markAllSourcesAsRead,
   markAllSourcesAsUnread,
-  markTinyIcon,
-  getSourceAvatar,
-  getShortSourceTitle,
   renderStoryEntry,
 }: FeedsScreenProps) {
   const { recentOnly, toggleRecentOnly, view, showMore } = useFeedsScreen({
@@ -61,86 +76,45 @@ export function FeedsScreen({
     hasSources: sources.length > 0,
     renderKey,
   });
+  const groupedSources = sources.reduce<Record<string, SourceItem[]>>((groups, source) => {
+    const folder = source.folder || 'General';
+    (groups[folder] ||= []).push(source);
+    return groups;
+  }, {});
+
   return (
       <div className="-mt-6 sm:-mt-8 space-y-6 animate-fade-in w-full max-w-full">
-        {/* Top Circular Source Stories Carousel */}
-        <div className="overflow-x-auto no-scrollbar py-2 -mx-4 px-4 sm:-mx-6 sm:px-6">
-          <div className="flex items-center gap-4 min-w-max">
-            {/* "All" feeds circle */}
-            <button
-              type="button"
-              onClick={() => handleOpenFeedStream('all')}
-              className="flex flex-col items-center gap-2 group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber/50 focus-visible:ring-offset-2 focus-visible:ring-offset-paper"
-            >
-              <div className={`relative w-16 h-16 rounded-full p-0.5 transition-transform group-hover:scale-105 ${
-                !selectedFeedSource || selectedFeedSource === 'all'
-                  ? 'bg-ink ring-2 ring-ink/30'
-                  : 'bg-line-muted'
-              }`}>
-                <div className="w-full h-full rounded-full bg-surface flex items-center justify-center overflow-hidden border-2 border-paper">
-                  <span className="text-xs font-bold text-ink-soft">ALL</span>
-                </div>
-              </div>
-              <span className={`text-xs font-medium max-w-[72px] truncate text-center ${
-                !selectedFeedSource || selectedFeedSource === 'all' ? 'text-ink font-semibold' : 'text-ink-muted'
-              }`}>
-                All Feeds
-              </span>
-            </button>
-
-            {sources.map((src) => {
-              const isSelected = selectedFeedSource === src.title;
-              const isUnread = !readSourceIds.includes(src.id);
-              const avatarUrl = getSourceAvatar(src.feedUrl);
-              return (
-                <button
-                  key={src.id}
-                  type="button"
-                  onClick={() => handleOpenFeedStream(src.title, src.id)}
-                  className="flex flex-col items-center gap-2 group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber/50 focus-visible:ring-offset-2 focus-visible:ring-offset-paper"
-                  title={isUnread ? `${src.title} (Unread)` : `${src.title} (Read)`}
-                >
-                  <div className={`relative w-16 h-16 rounded-full p-0.5 transition-transform group-hover:scale-105 ${
-                    isSelected
-                      ? 'bg-ink ring-2 ring-ink/30'
-                      : isUnread
-                      ? 'bg-ink'
-                      : 'bg-line-muted'
-                  }`}>
-                    <div className="w-full h-full rounded-full bg-surface flex items-center justify-center overflow-hidden border-2 border-paper relative">
-                      {avatarUrl ? (
-                        <img 
-                          src={avatarUrl} 
-                          alt={src.title} loading="lazy" 
-                          className="w-full h-full object-cover rounded-full"
-                          onLoad={markTinyIcon}
-                          onError={(e) => {
-                            (e.currentTarget as HTMLElement).style.display = 'none';
-                            const fallback = e.currentTarget.parentElement?.querySelector('.feed-circle-initials');
-                            if (fallback) fallback.classList.remove('hidden');
-                          }}
-                        />
-                      ) : null}
-                      <span className={`feed-circle-initials text-xs font-bold ${avatarUrl ? 'hidden' : ''} ${isUnread ? 'text-ink' : 'text-ink-muted'}`}>
-                        {src.title.slice(0, 2).toUpperCase()}
-                      </span>
-                    </div>
-                    {isUnread && !isSelected && (
-                      <div 
-                        className="absolute top-0 right-0 w-3.5 h-3.5 rounded-full bg-ink border-2 border-paper shadow-sm z-10"
-                        title="Unread entries"
-                      />
-                    )}
-                  </div>
-                  <span className={`text-xs font-medium max-w-[76px] truncate text-center group-hover:text-ink transition-colors ${
-                    isSelected ? 'text-ink font-semibold' : isUnread ? 'text-ink-soft font-semibold' : 'text-ink-muted'
-                  }`}>
-                    {getShortSourceTitle(src.title)}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2">
+          <label htmlFor="feed-source-picker" className="text-xs font-medium text-ink-muted">
+            Showing
+          </label>
+          <select
+            id="feed-source-picker"
+            value={selectedFeedSource && selectedFeedSource !== 'all' ? selectedFeedSource : 'all'}
+            onChange={event => {
+              const title = event.target.value;
+              if (title === 'all') {
+                handleOpenFeedStream('all');
+                return;
+              }
+              const source = sources.find(item => item.title === title);
+              if (source) handleOpenFeedStream(source.title, source.id);
+            }}
+            className="min-w-0 max-w-full flex-1 rounded-xl border border-line bg-paper px-3 py-2 text-xs text-ink-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber/50 focus-visible:ring-offset-2 focus-visible:ring-offset-paper focus:border-amber"
+          >
+            <option value="all">All feeds</option>
+            {Object.entries(groupedSources)
+              .sort(([left], [right]) => left.localeCompare(right))
+              .map(([folder, items]) => (
+                <optgroup key={folder} label={folder}>
+                  {items.map(src => (
+                    <option key={src.id} value={src.title}>
+                      {src.title}{!readSourceIds.includes(src.id) ? ' · unread' : ''}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+          </select>
         </div>
 
         {/* Stream Header */}
@@ -218,9 +192,9 @@ export function FeedsScreen({
                 type="button"
                 onClick={markAllSourcesAsUnread}
                 className="px-3 py-1.5 text-xs font-medium rounded-xl bg-surface border border-line text-ink-muted hover:text-ink-soft transition"
-                title="Reset unread dots"
+                title="Mark every feed unread"
               >
-                Reset unread dots
+                Mark all unread
               </button>
             )}
 
@@ -237,12 +211,30 @@ export function FeedsScreen({
         </div>
 
         {/* Article Stream */}
-        {loading ? (
-          <div className="py-20 text-center text-ink-muted space-y-3">
-            <LoaderCircle className="w-6 h-6 animate-spin mx-auto text-ink-muted" />
-            <span className="sr-only">Loading feed stream</span>
+        {error && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line-strong bg-surface px-3 py-2.5 text-xs text-ink"
+          >
+            <span className="flex min-w-0 items-center gap-2">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span className="min-w-0 leading-relaxed">{error}</span>
+            </span>
+            <button
+              type="button"
+              onClick={onRetry}
+              className="min-h-9 shrink-0 rounded-lg border border-ink px-2.5 font-semibold text-ink transition hover:bg-ink/5"
+            >
+              Try again
+            </button>
           </div>
-        ) : view.empty === 'no-subscriptions' || view.empty === 'no-entries' ? (
+        )}
+        {loading && articles.length === 0 ? (
+          <div role="status" aria-live="polite">
+            <span className="sr-only">Loading stream…</span>
+            <FeedSkeleton />
+          </div>
+        ) : error && articles.length === 0 ? null : view.empty === 'no-subscriptions' || view.empty === 'no-entries' ? (
           <div className="py-20 text-center text-ink-muted space-y-2">
             <p className="text-sm">
               {view.empty === 'no-subscriptions' ? 'No subscriptions yet. Add or import sources to see stories here.' : 'No entries found for this feed.'}

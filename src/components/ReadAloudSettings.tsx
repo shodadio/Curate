@@ -94,6 +94,7 @@ function VoiceDownloadPanel({
 const percent = (fraction: number) => `${Math.round(fraction * 100)}%`;
 
 export interface ReadAloudSettingsProps {
+  defaultOpen?: boolean;
   engine: SpeechEngine;
   onEngineChange: (engine: SpeechEngine) => void;
   rate: number;
@@ -114,6 +115,7 @@ export interface ReadAloudSettingsProps {
 }
 
 export function ReadAloudSettings({
+  defaultOpen = false,
   engine,
   onEngineChange,
   rate,
@@ -136,6 +138,7 @@ export function ReadAloudSettings({
 
   return (
     <SettingsSection
+      defaultOpen={defaultOpen}
       icon={<Volume2 className="w-4 h-4" />}
       title="Read aloud"
       meta={`${rate.toFixed(2)}×`}

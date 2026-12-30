@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import {
   type ComponentType,
   type Dispatch,
@@ -7,7 +8,7 @@ import {
 } from 'react';
 import {
   Activity, ArrowLeft, ArrowRight, BarChart3, ChevronDown, GraduationCap, HardDrive,
-  Sliders, Sparkles, Tags, TriangleAlert,
+  Sliders, Sparkles, Tags, TriangleAlert, Volume2,
 } from 'lucide-react';
 
 import { BuildIdentity } from '../components/BuildIdentity';
@@ -34,7 +35,49 @@ import { useAutoBackup } from '../useAutoBackup';
 import type { ReadingSignals, SemanticFeedbackItem, SemanticSummary, SourceItem, TabId, UsageStats } from '../types';
 import { useSettingsScreen } from './useSettingsScreen';
 
+export type SettingsSectionId = 'edition' | 'listening-ai' | 'reading' | 'library' | 'danger';
+
+const SETTINGS_SECTIONS: Array<{
+  id: SettingsSectionId;
+  title: string;
+  description: string;
+  icon: ComponentType<{ className?: string }>;
+}> = [
+  {
+    id: 'edition',
+    title: 'Edition',
+    description: 'Daily size, focus and weekly review',
+    icon: Sliders,
+  },
+  {
+    id: 'listening-ai',
+    title: 'Listening and AI',
+    description: 'Read aloud, AI writing and matching',
+    icon: Volume2,
+  },
+  {
+    id: 'reading',
+    title: 'Reading preferences',
+    description: 'Votes, interests and serendipity',
+    icon: Tags,
+  },
+  {
+    id: 'library',
+    title: 'Library and backup',
+    description: 'Backups, storage and this build',
+    icon: HardDrive,
+  },
+  {
+    id: 'danger',
+    title: 'Danger',
+    description: 'Reset sources, preferences or everything',
+    icon: TriangleAlert,
+  },
+];
+
 interface SettingsScreenProps {
+  requestedSection?: SettingsSectionId | null;
+  onRequestedSectionHandled?: () => void;
   autoBackup: ReturnType<typeof useAutoBackup>;
   sources: SourceItem[];
   showDigestSettings: boolean;
@@ -124,6 +167,8 @@ interface SettingsScreenProps {
 // themselves belong to the app, because the digest engine reads them too; the page owns only the
 // debugging flag and the dose it shows.
 export function SettingsScreen({
+  requestedSection,
+  onRequestedSectionHandled,
   showDigestSettings,
   setShowDigestSettings,
   pendingReset,
@@ -209,8 +254,19 @@ export function SettingsScreen({
   formatBytes,
 }: SettingsScreenProps) {
   const { showDiagnostics, currentDose } = useSettingsScreen(itemCount);
+  const [activeSection, setActiveSection] = useState<SettingsSectionId | null>(requestedSection ?? null);
+  useEffect(() => {
+    if (!requestedSection) return;
+    setActiveSection(requestedSection);
+    onRequestedSectionHandled?.();
+  }, [requestedSection, onRequestedSectionHandled]);
+  const focusedSection = activeSection
+    ? SETTINGS_SECTIONS.find(section => section.id === activeSection) ?? null
+    : null;
+  const FocusedSectionIcon = focusedSection?.icon ?? null;
+
   return (
-<div className="-mt-6 sm:-mt-8 no-sideways paper-panels flex flex-col gap-4 animate-fade-in">
+<div className="-mt-3 sm:-mt-4 no-sideways paper-panels flex flex-col gap-4 animate-fade-in">
   <div className="flex items-start justify-between gap-3 paper-rule-bottom pb-4">
     <div>
       <h2 className="font-serif text-[1.6rem] font-semibold leading-tight text-ink">Settings</h2>
@@ -219,15 +275,60 @@ export function SettingsScreen({
     <button
       type="button"
       onClick={() => setActiveTab(lastTabBeforeSettingsRef.current)}
+      aria-label={`Close settings and return to ${tabLabels[lastTabBeforeSettingsRef.current]}`}
       className="inline-flex min-h-11 shrink-0 items-center gap-1.5 text-[12px] font-medium text-ink-soft transition hover:text-ink"
     >
       <ArrowLeft className="w-3.5 h-3.5" />
-      <span>Back to {tabLabels[lastTabBeforeSettingsRef.current]}</span>
+      <span>Close settings</span>
     </button>
   </div>
 
+  {activeSection === null ? (
+    <nav aria-label="Settings sections" className="flex flex-col gap-3">
+      {SETTINGS_SECTIONS.map(({ id, title, description, icon: Icon }) => (
+        <button
+          key={id}
+          type="button"
+          onClick={() => setActiveSection(id)}
+          className="flex w-full items-start gap-3 border border-line-soft bg-panel px-4 py-4 text-left transition hover:border-line-deep hover:bg-surface"
+        >
+          <span className="mt-0.5 shrink-0 text-ink"><Icon className="w-4 h-4" /></span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-serif text-[1.05rem] font-semibold leading-tight text-ink [overflow-wrap:break-word]">{title}</span>
+            <span className="mt-1 block text-xs leading-snug text-ink-muted [overflow-wrap:break-word]">{description}</span>
+          </span>
+          <ArrowRight className="mt-0.5 h-4 w-4 shrink-0 text-ink-muted" />
+        </button>
+      ))}
+    </nav>
+  ) : (
+    <div className="flex flex-col gap-4">
+      {focusedSection && (
+        <div className="flex flex-wrap items-start justify-between gap-3 paper-rule-bottom pb-3">
+          <div className="flex min-w-0 items-start gap-2.5">
+            <span className="mt-0.5 shrink-0 text-ink">
+              {FocusedSectionIcon && <FocusedSectionIcon className="w-4 h-4" />}
+            </span>
+            <div>
+              <h3 className="font-serif text-[1.3rem] font-semibold leading-tight text-ink [overflow-wrap:break-word]">{focusedSection.title}</h3>
+              <p className="mt-1 text-xs leading-snug text-ink-muted [overflow-wrap:break-word]">{focusedSection.description}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActiveSection(null)}
+            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 text-[12px] font-medium text-ink-soft transition hover:text-ink"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>All settings</span>
+          </button>
+        </div>
+      )}
 
+  {activeSection === 'edition' && (
+    <>
   <SettingsSection
+    defaultOpen
     icon={<Sliders className="w-4 h-4" />}
     title="Today’s edition"
     meta={`${currentDose.label}, ${itemCount} stories`}
@@ -248,6 +349,7 @@ export function SettingsScreen({
 
   {/* Weekly Reading Activity Summary in Settings */}
   <SettingsSection
+    defaultOpen
     icon={<BarChart3 className="w-4 h-4" />}
     title="Weekly retrospective"
     meta={`${totalWeeklyMinutes}m, ${weeklyRecent.length} ${weeklyRecent.length === 1 ? 'article' : 'articles'}`}
@@ -279,7 +381,11 @@ export function SettingsScreen({
       </div>
     </div>
   </SettingsSection>
+    </>
+  )}
 
+  {activeSection === 'listening-ai' && (
+    <>
   {/* Server-side request tally: plumbing, and only shown with the debug flag on */}
   {showDiagnostics && (
   <details className="group space-y-4 border border-line-soft bg-panel p-5 open:border-line-deep">
@@ -335,17 +441,8 @@ export function SettingsScreen({
   </details>
   )}
 
-  <details id="advanced-configuration" className="order-10 group border border-line-soft bg-panel open:border-line-deep">
-    <summary className="flex cursor-pointer list-none items-start gap-2.5 px-5 py-4 [&::-webkit-details-marker]:hidden">
-      <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-ink" />
-      <span className="min-w-0 flex-1">
-        <span className="block font-serif text-[1.05rem] font-semibold leading-tight text-ink [overflow-wrap:break-word]">Advanced configuration</span>
-        <span className="mt-1 block text-xs leading-snug text-ink-muted [overflow-wrap:break-word]">AI, models, embeddings &amp; reading aloud</span>
-      </span>
-      <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 text-ink-muted transition-transform group-open:rotate-180" />
-    </summary>
-    <div className="space-y-4 px-5 pb-5">
   <ReadAloudSettings
+    defaultOpen
     engine={speechEngine}
     onEngineChange={setSpeechEngine}
     rate={speechRate}
@@ -676,11 +773,14 @@ export function SettingsScreen({
       )}
     </div>
   </SettingsSection>
-    </div>
-  </details>
+    </>
+  )}
 
+  {activeSection === 'reading' && (
+    <>
   {/* Browser-local semantic reading profile */}
   <SettingsSection
+    defaultOpen
     icon={<Sliders className="w-4 h-4" />}
     title="Your reading preferences"
     meta={`${semanticFeedback.length}/40 votes`}
@@ -782,6 +882,7 @@ export function SettingsScreen({
 
   {/* Declared interests: nudges for the ranking, never a filter */}
   <SettingsSection
+    defaultOpen
     icon={<Tags className="w-4 h-4" />}
     title="Interests"
     meta={interests.more.length || interests.less.length
@@ -794,21 +895,16 @@ export function SettingsScreen({
       onChange={setInterests}
     />
   </SettingsSection>
+    </>
+  )}
 
-  <details className="order-last group border border-line-soft bg-panel open:border-line-deep">
-    <summary className="flex cursor-pointer list-none items-start gap-2.5 px-5 py-4 [&::-webkit-details-marker]:hidden">
-      <HardDrive className="mt-0.5 h-4 w-4 shrink-0 text-ink" />
-      <span className="min-w-0 flex-1">
-        <span className="block font-serif text-[1.05rem] font-semibold leading-tight text-ink [overflow-wrap:break-word]">Library &amp; app controls</span>
-        <span className="mt-1 block text-xs leading-snug text-ink-muted [overflow-wrap:break-word]">Backups, storage &amp; reset</span>
-      </span>
-      <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 text-ink-muted transition-transform group-open:rotate-180" />
-    </summary>
-    <div className="space-y-4 px-5 pb-5">
+  {activeSection === 'library' && (
+    <>
   {/* The library, in and out, and what the browser holds of it. Storage used to be a second
       section beside this one, both reading the same size, so the two were indistinguishable.
       Export sits beside the way back in: a copy nobody can restore is not a backup. */}
   <SettingsSection
+    defaultOpen
     icon={<HardDrive className="w-4 h-4" />}
     title="Your library"
     meta={storageReport ? formatBytes(storageReport.totalBytes) : 'In this browser'}
@@ -955,8 +1051,15 @@ export function SettingsScreen({
       </div>
     </div>
   </SettingsSection>
+  <div className="mt-1 border-t border-line-strong pt-4">
+    <BuildIdentity onExternalClick={handleExternalClick} />
+  </div>
+    </>
+  )}
 
+  {activeSection === 'danger' && (
   <SettingsSection
+    defaultOpen
     icon={<TriangleAlert className="w-4 h-4" />}
     title="Danger"
     meta="Destructive actions"
@@ -1011,16 +1114,9 @@ export function SettingsScreen({
       </div>
     </div>
   </SettingsSection>
-
-  {/* The embedded build identity and a manual comparison path to GitHub main. A rule and space
-      above it close the card off, so it reads as this build's own footnote rather than as part
-      of the destructive controls above it. */}
-  <div className="mt-1 border-t border-line-strong pt-4">
-    <BuildIdentity onExternalClick={handleExternalClick} />
-  </div>
+  )}
     </div>
-  </details>
-
+  )}
 </div>
   );
 }

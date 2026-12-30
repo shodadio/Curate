@@ -61,6 +61,21 @@ test('the whole-library stream reads successive slices and merges their stories'
   assert.equal(result?.readFeeds, 2);
 });
 
+test('a library stream carries its abort signal into the request', async () => {
+  const controller = new AbortController();
+  let seen: AbortSignal | undefined;
+  const fetchImpl = (async (_url: string, init: RequestInit) => {
+    seen = init.signal as AbortSignal | undefined;
+    return {
+      status: 200,
+      json: async () => ({ articles: [], readFeeds: 0, hasMore: false }),
+    } as unknown as Response;
+  }) as unknown as typeof fetch;
+
+  await fetchLibraryStream([feed], { fetchImpl, signal: controller.signal });
+  assert.equal(seen, controller.signal);
+});
+
 test('a failed library batch keeps the previous stream instead of returning a partial one', async () => {
   const fetchImpl = (async () => ({
     status: 503,

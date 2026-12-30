@@ -732,6 +732,15 @@ test('htmlToReadableText drops a loading spinner left by the publisher', () => {
   assert.equal(htmlToReadableText('<p>Real article text.</p><p>Like Loading…</p>'), 'Real article text.');
 });
 
+test('htmlToReadableText drops a newsletter gift-subscription prompt', () => {
+  const body = htmlToReadableText([
+    '<p>Real article text.</p>',
+    '<p><a href="https://example.com/subscribe">Give a gift subscription</a></p>',
+    '<p><a href="https://example.com/share">Share this post</a></p>',
+  ].join(''));
+  assert.equal(body, 'Real article text.');
+});
+
 test('htmlToReadableText keeps a short last line that is prose', () => {
   assert.equal(htmlToReadableText('<p>Body text here.</p><p>So it goes.</p>'), 'Body text here.\n\nSo it goes.');
 });
