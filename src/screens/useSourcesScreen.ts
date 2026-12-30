@@ -13,21 +13,35 @@ import {
 // instead of every screen.
 export function useSourcesScreen<T extends PlacedSource>(sources: T[]) {
   const [query, setQuery] = useState('');
+  const [sectionFilter, setSectionFilter] = useState('all');
   const [visibleCount, setVisibleCount] = useState(LIST_PAGE_SIZE);
   const [expandedIds, setExpandedIds] = useState<string[]>([]);
 
-  // A typed search starts the list again at one page.
-  useEffect(() => { setVisibleCount(LIST_PAGE_SIZE); }, [query]);
+  // A typed search starts the list again at one page and drops a section narrowed to earlier.
+  useEffect(() => {
+    setVisibleCount(LIST_PAGE_SIZE);
+    setSectionFilter('all');
+  }, [query]);
+  useEffect(() => { setVisibleCount(LIST_PAGE_SIZE); }, [sectionFilter]);
 
   // The count above the list sees every section the library has, failures included; the list
   // below shows the active rows, narrowed by the query, and the failures get their own section.
   const sections = useMemo(() => groupSourcesBySection(sources), [sources]);
-  const filteredSections = useMemo(() => filterSourcesBySection(sources, query), [sources, query]);
+  const querySections = useMemo(() => filterSourcesBySection(sources, query), [sources, query]);
+  const filteredSections = useMemo(() => (
+    sectionFilter === 'all'
+      ? querySections
+      : querySections[sectionFilter]
+        ? { [sectionFilter]: querySections[sectionFilter] }
+        : {}
+  ), [querySections, sectionFilter]);
   const failedSources = useMemo(() => filterFailedSources(sources, query), [sources, query]);
 
   return {
     query,
     setQuery,
+    sectionFilter,
+    setSectionFilter,
     visibleCount,
     setVisibleCount,
     expandedIds,

@@ -22,7 +22,7 @@ import { StoryActions } from './components/StoryActions';
 import { DigestEmptyState } from './components/DigestEmptyState';
 import { SavedScreen } from './screens/SavedScreen';
 import { SourcesScreen } from './screens/SourcesScreen';
-import { SettingsScreen } from './screens/SettingsScreen';
+import { SettingsScreen, type SettingsSectionId } from './screens/SettingsScreen';
 import { FeedsScreen } from './screens/FeedsScreen';
 import type { DigestItem, DiscoveredSource, ReadingSignals, SemanticFeedbackItem, SemanticSummary, SourceItem, UsageStats } from './types';
 import { LIST_PAGE_SIZE } from './paging';
@@ -277,6 +277,7 @@ const TAB_LABELS = { today: 'Today', feeds: 'Feeds', saved: 'Saved', sources: 'S
 export default function App() {
   // Navigation & View state
   const [activeTab, setActiveTab] = useState<'today' | 'saved' | 'sources' | 'settings' | 'feeds'>('today');
+  const [requestedSettingsSection, setRequestedSettingsSection] = useState<SettingsSectionId | null>(null);
   // Settings has no dock tab of its own, so it remembers which screen opened it and offers the
   // way back, instead of leaving the reader with no active tab and no exit.
   const lastTabBeforeSettingsRef = React.useRef<'today' | 'saved' | 'sources' | 'feeds'>('today');
@@ -290,6 +291,7 @@ export default function App() {
   const [feedArticleReturn, setFeedArticleReturn] = useState<DigestItem | null>(null);
   const [feedStreamArticles, setFeedStreamArticles] = useState<DigestItem[]>([]);
   const [loadingFeedStream, setLoadingFeedStream] = useState<boolean>(false);
+  const [feedStreamError, setFeedStreamError] = useState<string | null>(null);
   // The library is read a slice at a time. Once the first slice is on screen the page is
   // readable while the rest is still being fetched, so it says so instead of spinning.
   const [fillingFeedStream, setFillingFeedStream] = useState<boolean>(false);
@@ -791,6 +793,8 @@ export default function App() {
   // then builds against the cards actually on screen.
   const deferredRebuildRef = React.useRef(false);
   const feedStreamRequestRef = React.useRef(0);
+  const feedStreamAbortRef = React.useRef<AbortController | null>(null);
+  const feedStreamCacheRef = React.useRef<{ key: string; articles: DigestItem[] } | null>(null);
   // Set when the reader hands off to a feed, so the stream opens at its newest entry
   const scrollFeedStreamTopRef = React.useRef(false);
   // Read Aloud queue: the sentences still to speak, which one is playing, and the session
@@ -1423,13 +1427,12 @@ export default function App() {
       setStartupApiStatus('issue');
       setStartupApiMessage(message);
       setShowStartupApiPrompt(true);
+      setRequestedSettingsSection('listening-ai');
       setActiveTab('settings');
       setShowSetupWizard(false);
       window.setTimeout(() => {
         if (isCurrentCheck()) {
-          const advanced = document.getElementById('advanced-configuration') as HTMLDetailsElement | null;
           const provider = document.getElementById('provider-settings') as HTMLDetailsElement | null;
-          if (advanced) advanced.open = true;
           if (provider) {
             provider.open = true;
             provider.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1561,7 +1564,7 @@ export default function App() {
   // cannot scroll out from under the reader's finger. Both elements are locked: which one
   // actually scrolls depends on the browser and on the page's overflow rules.
   useEffect(() => {
-    if (!showSetupWizard && !showImportModal && !showAddSourceModal) return;
+    if (!showSetupWizard && !showImportModal && !showAddSourceModal && !selectedArticle) return;
     const root = document.documentElement;
     const previousBody = document.body.style.overflow;
     const previousRoot = root.style.overflow;
@@ -1571,7 +1574,7 @@ export default function App() {
       document.body.style.overflow = previousBody;
       root.style.overflow = previousRoot;
     };
-  }, [showSetupWizard, showImportModal, showAddSourceModal]);
+  }, [showSetupWizard, showImportModal, showAddSourceModal, selectedArticle]);
 
   useEffect(() => {
     if (!showDigestSettings) return;
@@ -1746,39 +1749,73 @@ export default function App() {
 
   const fetchFeedStream = async (sourceTitle?: string) => {
     const requestId = ++feedStreamRequestRef.current;
+    feedStreamAbortRef.current?.abort();
+    const controller = new AbortController();
+    feedStreamAbortRef.current = controller;
+    const key = `${activeSources(sources).map(source => source.id || source.feedUrl).join('|')}::${sourceTitle || 'all'}`;
+    setFeedStreamError(null);
     if (sources.length === 0) {
+      feedStreamCacheRef.current = null;
       setLoadingFeedStream(false);
       setFillingFeedStream(false);
       setFeedStreamArticles([]);
       setFeedStreamRenderKey(prev => prev + 1);
       return;
     }
-    setLoadingFeedStream(true);
-    setFillingFeedStream(false);
+    const cached = feedStreamCacheRef.current?.key === key ? feedStreamCacheRef.current.articles : null;
+    if (cached) {
+      // Coming back to a stream shows what was already read; the refresh lands behind it.
+      setFeedStreamArticles(cached);
+      setLoadingFeedStream(false);
+      setFillingFeedStream(false);
+    } else {
+      setLoadingFeedStream(true);
+      setFillingFeedStream(false);
+      setFeedStreamArticles([]);
+    }
     // A new stream starts at one page again. The key is bumped here rather than per slice, so a
     // sweep that fills in behind the reader never collapses a list they have expanded.
     setFeedStreamRenderKey(prev => prev + 1);
+    let timedOut = false;
+    const timeout = window.setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 30_000);
     try {
       // The whole library travels with every slice; the server narrows to one publication when a
       // title is asked for, exactly as it did before the stream was read in slices.
       const outcome = await fetchLibraryStream<DigestItem>(activeSources(sources), {
         ...(sourceTitle && sourceTitle !== 'all' ? { sourceTitle } : {}),
+        signal: controller.signal,
         onBatch: (articles, info) => {
           if (requestId !== feedStreamRequestRef.current) return;
           // A combined stream is assembled from library order, so its batches still need the
           // same newest-first ordering a single server response has.
-          setFeedStreamArticles([...articles].sort((a, b) =>
-            (Number(b.publishedAtMs) || 0) - (Number(a.publishedAtMs) || 0)));
+          const sorted = [...articles].sort((a, b) =>
+            (Number(b.publishedAtMs) || 0) - (Number(a.publishedAtMs) || 0));
+          feedStreamCacheRef.current = { key, articles: sorted };
+          setFeedStreamArticles(sorted);
           // The first slice ends the spinner; the rest fills in behind a quiet line.
           setLoadingFeedStream(false);
           setFillingFeedStream(!info.done);
         },
       });
       if (requestId !== feedStreamRequestRef.current) return;
+      if (!outcome && !cached) {
+        setFeedStreamError('Could not load your feeds. Check your connection and try again.');
+      } else if (!outcome && cached) {
+        setFeedStreamError('Could not refresh your feeds. Showing what was already loaded.');
+      }
       if (outcome) applySourceMetadata(outcome.articles);
-    } catch (e) {
-      // fallback
+    } catch {
+      if (requestId !== feedStreamRequestRef.current) return;
+      if (controller.signal.aborted && !timedOut) return;
+      setFeedStreamError(timedOut
+        ? 'Feeds are taking too long to answer. Try again.'
+        : 'Could not reach the server for your feeds. Check your connection and try again.');
     } finally {
+      window.clearTimeout(timeout);
+      if (feedStreamAbortRef.current === controller) feedStreamAbortRef.current = null;
       if (requestId === feedStreamRequestRef.current) {
         setLoadingFeedStream(false);
         setFillingFeedStream(false);
@@ -2803,33 +2840,6 @@ export default function App() {
     readTime: decodeEntities(item.readTime || ''),
   });
 
-  const getShortSourceTitle = (title: string): string => {
-    if (!title) return '';
-    let clean = title.trim();
-    // Strip leading articles and honorifics
-    clean = clean.replace(/^(the|a|an)\s+/i, '');
-    clean = clean.replace(/^dr\.?\s+/i, '');
-
-    // Canonical source abbreviations for concise circle labels
-    if (/^Stratechery/i.test(clean)) return 'Stratechery';
-    if (/^Marginal Revolution/i.test(clean)) return 'Marginal Rev';
-    if (/^World Politics/i.test(clean)) return 'World History';
-    if (/^Long Now/i.test(clean)) return 'Long Now';
-    if (/^Rest of World/i.test(clean)) return 'Rest of World';
-    if (/^Dan Luu/i.test(clean)) return 'Dan Luu';
-    if (/^List Apart/i.test(clean)) return 'List Apart';
-    if (/^Anthropic/i.test(clean)) return 'Anthropic';
-    if (/^Nicole Williams/i.test(clean)) return 'Nicole W.';
-    if (/^Prospect/i.test(clean)) return 'Prospect';
-    if (/^Bhaskar/i.test(clean)) return 'Bhaskar';
-
-    const parts = clean.split(/\s+/);
-    if (parts.length >= 2 && (parts[0].length + parts[1].length) <= 12) {
-      return `${parts[0]} ${parts[1]}`;
-    }
-    return parts[0];
-  };
-
   // A paused feed comes back only when the reader asks, with its counters cleared so one more
   // failure does not immediately pause it again.
   const handleResumeSource = (id: string) => {
@@ -3550,17 +3560,17 @@ export default function App() {
         className="group cursor-pointer border-t border-line pt-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber/50 focus-visible:ring-offset-2 focus-visible:ring-offset-paper"
       >
         {item.bannerImage && (
-          <div className="-mx-4 mb-6 overflow-hidden bg-surface sm:-mx-6">
+          <div className="mb-5 overflow-hidden rounded-[2px] border border-line bg-surface">
             <img
               src={item.bannerImage}
               alt={item.title}
               loading="lazy"
-              className="aspect-[16/9] w-full object-cover"
+              className={`w-full object-cover ${inSavedQueue ? 'h-36 sm:h-44' : 'h-44 sm:h-56'}`}
             />
           </div>
         )}
 
-        <div className="flex items-baseline justify-between gap-3 text-[11px]">
+        <div className="flex items-baseline justify-between gap-3 text-[12px]">
           <span className="min-w-0">
             <span className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1">
               <span className="publication-title flex items-center gap-1.5">
@@ -3593,7 +3603,7 @@ export default function App() {
 
         <p className="mt-2 line-clamp-2 text-[0.95rem] leading-[1.55] text-ink-muted">{standfirst(item)}</p>
 
-        <p className="mt-3 text-[12px] text-ink-muted">
+        <p className="mt-3 text-[13px] text-ink-muted">
           {byline.author}
           {byline.readTime && <span className="hidden sm:inline">{byline.author ? ', ' : ''}{byline.readTime}</span>}
           {status ? `, ${status}` : ''}
@@ -3697,6 +3707,13 @@ export default function App() {
   };
 
   const [readerScrollProgress, setReaderScrollProgress] = useState(0);
+  const [readerHeaderReceded, setReaderHeaderReceded] = useState(false);
+  const readerHeaderScrollAnchorRef = React.useRef(0);
+  const readerHeaderFocusedRef = React.useRef(false);
+  const revealReaderHeader = () => {
+    readerHeaderScrollAnchorRef.current = readerSurfaceRef.current?.scrollTop ?? 0;
+    setReaderHeaderReceded(false);
+  };
   // The masthead scrolls away with the piece, so the feed's own mark moves into the header and
   // stays there: a reader deep in a long piece can still see which publication it came from.
   const [readerShowsFeed, setReaderShowsFeed] = useState(false);
@@ -3784,6 +3801,9 @@ export default function App() {
     // appearance menu — opening a new article should never inherit an open popover.
     setShowReaderSourceNote(false);
     setShowReaderAppearance(false);
+    setReaderHeaderReceded(false);
+    readerHeaderScrollAnchorRef.current = 0;
+    readerHeaderFocusedRef.current = false;
 
     // Mark article as read / clicked
     setReadArticleIds(prev => (prev.includes(item.id) ? prev : [...prev, item.id]));
@@ -4080,6 +4100,7 @@ export default function App() {
   // closes it, and Escape must close the menu rather than the article underneath.
   React.useEffect(() => {
     if (!showReaderAppearance) return;
+    revealReaderHeader();
     const onPointerDown = (event: PointerEvent) => {
       if (!readerAppearanceRef.current?.contains(event.target as Node)) setShowReaderAppearance(false);
     };
@@ -4220,8 +4241,11 @@ export default function App() {
     : freshBuildRunning ? 'Re-reading every feed' : 'Rebuilding the edition';
   // The dateline belongs to the edition, not to the moment it is read: an edition left open
   // overnight must not be dated this morning.
-  const mastheadDateline = new Date(digestCuratedAt > 0 ? digestCuratedAt : Date.now())
+  const mastheadDate = new Date(digestCuratedAt > 0 ? digestCuratedAt : Date.now());
+  const mastheadDateline = mastheadDate
     .toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  const mastheadDatelineCompact = mastheadDate
+    .toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
   // The folio at the end lists the mornings this browser kept — never the edition being read,
   // which is the page itself.
   const earlierEditions = editions.filter(edition =>
@@ -4469,7 +4493,7 @@ export default function App() {
           type="button"
           onClick={() => setActiveTab(id)}
           aria-current={activeTab === id ? 'page' : undefined}
-          className={`inline-flex min-h-11 items-center px-2 text-[12px] transition ${
+          className={`inline-flex min-h-11 items-center rounded-sm px-2 text-[12px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber/50 focus-visible:ring-offset-2 focus-visible:ring-offset-paper ${
             activeTab === id
               ? 'font-semibold text-ink underline decoration-2 underline-offset-4'
               : 'font-medium text-ink-muted hover:text-ink'
@@ -4479,6 +4503,20 @@ export default function App() {
         </button>
       ))}
     </nav>
+  );
+  const settingsControl = (
+    <button
+      type="button"
+      onClick={() => setActiveTab('settings')}
+      aria-pressed={activeTab === 'settings'}
+      aria-label="Settings"
+      title="Settings"
+      className="masthead-control"
+    >
+      <span className="masthead-stamp">
+        <Sliders aria-hidden="true" className="h-4 w-4" />
+      </span>
+    </button>
   );
 
   return (
@@ -4523,8 +4561,25 @@ export default function App() {
           ref={readerSurfaceRef}
           data-reader-theme={readerTheme}
           className="reader-surface fixed inset-0 z-50 overflow-y-auto flex flex-col"
+          onClickCapture={(event) => {
+            if (!readerHeaderReceded) return;
+            const headerHeight = readerHeaderRef.current?.offsetHeight ?? 72;
+            if (event.clientY <= headerHeight) revealReaderHeader();
+          }}
           onScroll={(e) => {
             const target = e.currentTarget;
+            const scrollTop = target.scrollTop;
+            const movement = scrollTop - readerHeaderScrollAnchorRef.current;
+            if (scrollTop <= 56 || showReaderAppearance || readerHeaderFocusedRef.current) {
+              readerHeaderScrollAnchorRef.current = scrollTop;
+              setReaderHeaderReceded(false);
+            } else if (movement > 12) {
+              readerHeaderScrollAnchorRef.current = scrollTop;
+              setReaderHeaderReceded(true);
+            } else if (movement < -12) {
+              readerHeaderScrollAnchorRef.current = scrollTop;
+              setReaderHeaderReceded(false);
+            }
             const scrollHeight = target.scrollHeight - target.clientHeight;
             if (scrollHeight > 0 && selectedArticle) {
               const progress = Math.min(100, Math.round((target.scrollTop / scrollHeight) * 100));
@@ -4564,29 +4619,54 @@ export default function App() {
             }
           }}
         >
-          <header ref={readerHeaderRef} className="reader-header sticky top-0 z-30 safe-reader-header px-3 pb-2 backdrop-blur-md sm:px-5 flex items-center justify-between gap-2">
-            {/* How far through the piece the reader has scrolled. The line starts just below the
-                phone's safe area, because the header's top padding is where the notch sits and a
-                line drawn at the very top disappears underneath it. */}
-            <div className="reader-header-progress absolute inset-x-0 top-[env(safe-area-inset-top,0px)] h-[2px] overflow-hidden">
+          {/* How far through the piece the reader has scrolled. Kept outside the receding
+              header so it stays visible while the controls tuck away. */}
+          <div className="reader-header-progress pointer-events-none fixed inset-x-0 top-[env(safe-area-inset-top,0px)] z-40 h-[2px] overflow-hidden">
+            <div
+              className="reader-fill h-full"
+              style={{ width: `${readerScrollProgress}%` }}
+              role="progressbar"
+              aria-valuenow={readerScrollProgress}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label="Article reading progress"
+            />
+            {readerFurthestDepth > readerScrollProgress && (
               <div
-                className="reader-fill h-full"
-                style={{ width: `${readerScrollProgress}%` }}
-                role="progressbar"
-                aria-valuenow={readerScrollProgress}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-label="Article reading progress"
+                className="reader-furthest absolute inset-y-0 w-[2px]"
+                style={{ right: `${100 - readerFurthestDepth}%` }}
+                aria-hidden="true"
               />
-              {readerFurthestDepth > readerScrollProgress && (
-                <div
-                  className="reader-furthest absolute inset-y-0 w-[2px]"
-                  style={{ right: `${100 - readerFurthestDepth}%` }}
-                  aria-hidden="true"
-                />
-              )}
-            </div>
+            )}
+          </div>
 
+          {readerHeaderReceded && (
+            <button
+              type="button"
+              onClick={revealReaderHeader}
+              aria-label="Show reader controls"
+              title="Show reader controls"
+              className="reader-panel reader-ink fixed left-1/2 top-[calc(env(safe-area-inset-top,0px)+0.35rem)] z-40 inline-flex h-11 w-11 -translate-x-1/2 items-center justify-center rounded-full border shadow-lg transition"
+            >
+              <ChevronDown className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
+
+          <header
+            ref={readerHeaderRef}
+            onFocusCapture={(event) => {
+              if ((event.target as HTMLElement).matches(':focus-visible')) {
+                readerHeaderFocusedRef.current = true;
+              }
+              revealReaderHeader();
+            }}
+            onBlurCapture={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                readerHeaderFocusedRef.current = false;
+              }
+            }}
+            className={`reader-header sticky top-0 z-30 safe-reader-header px-3 pb-2 backdrop-blur-md sm:px-5 flex items-center justify-between gap-2 ${readerHeaderReceded ? 'reader-header-receded' : ''}`}
+          >
             {/* The label is the button's only name, and it leaves the screen once the feed takes
                 its place, so the name is carried on the button itself. */}
             <button
@@ -4620,8 +4700,7 @@ export default function App() {
             )}
 
             <div className="flex shrink-0 items-center gap-1">
-              {/* The voice is one tap away wherever the reader is: the byline's Listen sits at the
-                  top of the page and scrolls away, so this is the copy that stays. */}
+              {/* The voice stays one tap away in the header; the byline does not repeat it. */}
               <button
                 type="button"
                 onClick={() => handleListenTap(selectedArticle)}
@@ -4832,24 +4911,8 @@ export default function App() {
                 {selectedArticle.readTime && (
                   <span>{decodeEntities(selectedArticle.readTime)}</span>
                 )}
-                {/* The voice is its own mark rather than a continuation of the byline: a
-                    separator before it began the second line with a stray dot on a phone. */}
-                <button
-                  type="button"
-                  onClick={() => handleListenTap(selectedArticle)}
-                  aria-pressed={readAloudActive}
-                  className="reader-listen-trigger inline-flex min-h-10 items-center gap-1.5 rounded-full px-1 text-[0.75rem] font-semibold transition-colors"
-                  aria-label={
-                    readAloudActive
-                      ? (speechPaused ? 'Resume reading aloud' : 'Pause reading aloud')
-                      : `Listen — read aloud with ${speechVoiceLabel}`
-                  }
-                >
-                  <Headphones className="h-3.5 w-3.5" />
-                  <span>{readAloudActive ? 'Listening' : 'Listen'}</span>
-                </button>
               </div>
-              <p className="reader-dim mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 font-sans text-[0.68rem]">
+              <p className="reader-dim mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 font-sans text-xs">
                 <span className="inline-flex items-center gap-1.5">
                   {storageFailure ? <AlertCircle aria-hidden="true" className="h-3 w-3" /> : <Check aria-hidden="true" className="h-3 w-3" />}
                   {storageFailure
@@ -5206,8 +5269,13 @@ export default function App() {
                   </p>
                 ) : (
                   <div className="flex min-w-0 items-baseline gap-2.5">
-                    <p className="min-w-0 truncate font-serif text-[13px] leading-none text-ink">
-                      {digestCuratedAt > 0 ? mastheadDateline : editionStatusLabel}
+                    <p className="min-w-0 truncate font-serif text-[13px] leading-none text-ink" title={mastheadDateline}>
+                      {digestCuratedAt > 0 ? (
+                        <>
+                          <span className="sm:hidden">{mastheadDatelineCompact}</span>
+                          <span className="hidden sm:inline">{mastheadDateline}</span>
+                        </>
+                      ) : editionStatusLabel}
                     </p>
                     {/* The count is where the edition's size is described, so it is also where
                         it is changed: tapping it opens the edition sheet, the one editor for
@@ -5251,17 +5319,7 @@ export default function App() {
                         : <RefreshCw aria-hidden="true" className="h-4 w-4" />}
                     </span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('settings')}
-                    aria-label="Settings"
-                    title="Settings"
-                    className="masthead-control"
-                  >
-                    <span className="masthead-stamp">
-                      <Sliders aria-hidden="true" className="h-4 w-4" />
-                    </span>
-                  </button>
+                  {settingsControl}
                 </div>
               </div>
 
@@ -5275,34 +5333,30 @@ export default function App() {
           </div>
         </>
       ) : (
-        <header inert={backgroundInert} className="sticky top-0 z-40 w-full safe-header bg-paper/95 backdrop-blur-md pb-2 shrink-0">
+        <header inert={backgroundInert} className="sticky top-0 z-40 w-full safe-header bg-paper pb-2 shrink-0">
           <div className="mx-auto w-full max-w-3xl px-4 sm:px-6">
-            <h1 className="flex items-baseline justify-center gap-[0.12em] whitespace-nowrap font-serif text-[clamp(1.55rem,7vw,2.25rem)] leading-none">
-              <span className="text-[0.42em] font-semibold uppercase tracking-[0.24em] text-amber">The</span>
-              <span className="font-semibold uppercase tracking-[0.015em] text-ink">Curator</span>
-            </h1>
+            <div className="flex items-center justify-between gap-2 md:block">
+              <h1 className="flex items-baseline justify-center gap-[0.12em] whitespace-nowrap font-serif text-[clamp(1.35rem,6vw,2.25rem)] leading-none">
+                <span className="text-[0.42em] font-semibold uppercase tracking-[0.24em] text-amber">The</span>
+                <span className="font-semibold uppercase tracking-[0.015em] text-ink">Curator</span>
+              </h1>
+
+              <div role="group" aria-label="Appearance and settings" className="flex shrink-0 items-center gap-1.5 md:hidden">
+                {nightEditionControl}
+                {settingsControl}
+              </div>
+            </div>
 
             <div aria-hidden="true" className="mt-1.5 flex flex-col gap-[3px]">
               <span className="h-[2px] w-full bg-ink/50" />
               <span className="h-px w-full bg-ink/20" />
             </div>
 
-            <div className="flex items-center justify-between gap-2">
+            <div className="hidden items-center justify-between gap-2 md:flex">
               {desktopNav}
               <div role="group" aria-label="Appearance and settings" className="ml-auto flex shrink-0 items-center gap-1.5">
                 {nightEditionControl}
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('settings')}
-                  aria-pressed={activeTab === 'settings'}
-                  aria-label="Settings"
-                  title="Settings"
-                  className="masthead-control"
-                >
-                  <span className="masthead-stamp">
-                    <Sliders aria-hidden="true" className="h-4 w-4" />
-                  </span>
-                </button>
+                {settingsControl}
               </div>
             </div>
           </div>
@@ -5469,16 +5523,16 @@ export default function App() {
                 {leadStory && (
                   <article className="animate-fade-in">
                     {leadStory.bannerImage && (
-                      <div className="-mx-4 mb-6 overflow-hidden bg-surface sm:-mx-6">
+                      <div className="mb-6 overflow-hidden rounded-[2px] border border-line bg-surface">
                         <img
                           src={leadStory.bannerImage}
                           alt=""
-                          className="aspect-[16/9] w-full object-cover"
+                          className="h-56 w-full object-cover sm:h-72"
                         />
                       </div>
                     )}
 
-                    <div className="text-[11px]">
+                    <div className="text-[12px]">
                       <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
                         <span className="publication-title">{leadStory.source}</span>
                         {leadStory.isOutOfBubble && (
@@ -5508,7 +5562,7 @@ export default function App() {
                       </p>
                     )}
 
-                    <p className="mt-4 text-[12px] text-ink-muted">
+                    <p className="mt-4 text-[13px] text-ink-muted">
                       {leadByline.author}
                       {leadByline.readTime && <span className="hidden sm:inline">{leadByline.author ? ', ' : ''}{leadByline.readTime}</span>}
                       {leadStatus ? `, ${leadStatus}` : ''}
@@ -5546,7 +5600,7 @@ export default function App() {
                       const status = actions.isReadThrough ? 'Read through' : actions.isClicked ? actions.openedLabel : '';
                       return (
                         <article key={item.id} className="border-t border-line pt-5">
-                          <div className="flex items-baseline justify-between gap-3 text-[11px]">
+                          <div className="flex items-baseline justify-between gap-3 text-[12px]">
                             <span className="min-w-0">
                               <span className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1">
                                 <span className="publication-title">{item.source}</span>
@@ -5575,7 +5629,7 @@ export default function App() {
                             {standfirst(item)}
                           </p>
 
-                          <p className="mt-2 text-[12px] text-ink-muted">
+                          <p className="mt-2 text-[13px] text-ink-muted">
                             {byline.author}
                             {byline.readTime && <span className="hidden sm:inline">{byline.author ? ', ' : ''}{byline.readTime}</span>}
                             {status ? `, ${status}` : ''}
@@ -5737,7 +5791,7 @@ export default function App() {
                               {headline(item)}
                             </button>
                             <p className="mt-1 truncate text-xs leading-relaxed text-ink-muted">{standfirst(item)}</p>
-                            <p className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[11px] text-ink-muted">
+                            <p className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[12px] text-ink-muted">
                               <span className="publication-title">{item.source}</span>
                               {/* The index is a list of one-line rows, so its label joins the
                                   metadata rather than taking a line of its own; the separator
@@ -5756,8 +5810,8 @@ export default function App() {
                             onClick={() => handleSave(item)}
                             aria-pressed={savedIds.includes(item.id)}
                             aria-label={savedIds.includes(item.id) ? `Remove "${item.title}" from saved` : `Save "${item.title}" for later`}
-                            className={`inline-flex min-h-9 min-w-9 shrink-0 items-center justify-center transition ${
-                              savedIds.includes(item.id) ? 'text-ink' : 'text-ink-faint hover:text-ink'
+                            className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center transition ${
+                              savedIds.includes(item.id) ? 'text-ink' : 'text-ink-muted hover:text-ink'
                             }`}
                           >
                             <Bookmark className={`h-3.5 w-3.5 ${savedIds.includes(item.id) ? 'fill-ink' : ''}`} />
@@ -5814,7 +5868,7 @@ export default function App() {
                     <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">{thinDayNote}</p>
                   )}
                   <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">
-                    There is no delivery time: the next edition is built the next time you open Curator.
+                    The next edition is built the next time you open Curator.
                   </p>
 
                   {/* The one action a finished edition needs, in the place a reader reaches after
@@ -5964,6 +6018,8 @@ export default function App() {
 
                 {activeTab === 'settings' && (
           <SettingsScreen
+            requestedSection={requestedSettingsSection}
+            onRequestedSectionHandled={() => setRequestedSettingsSection(null)}
             showDigestSettings={showDigestSettings}
             setShowDigestSettings={setShowDigestSettings}
             pendingReset={pendingReset}
@@ -6055,6 +6111,8 @@ export default function App() {
             articles={feedStreamArticles}
             loading={loadingFeedStream}
             filling={fillingFeedStream}
+            error={feedStreamError}
+            onRetry={() => void fetchFeedStream(selectedFeedSource || 'all')}
             renderKey={feedStreamRenderKey}
             sources={sources}
             selectedFeedSource={selectedFeedSource}
@@ -6069,9 +6127,6 @@ export default function App() {
             handleRefreshAllFeeds={handleRefreshAllFeeds}
             markAllSourcesAsRead={markAllSourcesAsRead}
             markAllSourcesAsUnread={markAllSourcesAsUnread}
-            markTinyIcon={markTinyIcon}
-            getSourceAvatar={getSourceAvatar}
-            getShortSourceTitle={getShortSourceTitle}
             renderStoryEntry={renderStoryEntry}
           />
         )}
@@ -6079,7 +6134,7 @@ export default function App() {
 
 
       {/* Bottom Dock Navigation */}
-      <nav inert={backgroundInert} className="fixed safe-dock left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-lg bg-paper/95 backdrop-blur-xl border border-line-strong rounded-2xl py-2.5 px-3 shadow-2xl md:hidden">
+      <nav inert={backgroundInert} className="fixed safe-dock left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-lg bg-paper border border-line-strong rounded-2xl py-2.5 px-3 shadow-2xl md:hidden">
         <div className="flex items-center justify-around">
           <button 
             type="button"
@@ -6104,19 +6159,18 @@ export default function App() {
           <button 
             type="button"
             onClick={() => setActiveTab('saved')}
-            aria-label={savedDigestItems.length > 0 ? `Saved, ${savedDigestItems.length} saved` : 'Saved'}
+            aria-label={savedDigestItems.length > 0
+              ? `Saved, ${savedDigestItems.length} ${savedDigestItems.length === 1 ? 'story' : 'stories'} kept`
+              : 'Saved'}
             aria-current={activeTab === 'saved' ? 'page' : undefined}
           className={`flex flex-col items-center justify-center gap-1 min-h-11 min-w-11 relative transition ${activeTab === 'saved' ? 'text-ink font-bold' : 'text-ink-muted hover:text-ink'}`}
           >
             <div className="relative">
               <Bookmark className="w-5 h-5" />
-              {savedDigestItems.length > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 inline-flex h-[1.15rem] min-w-[1.15rem] items-center justify-center rounded-full bg-ink px-1 text-[10px] font-bold leading-none text-paper">
-                  {savedDigestItems.length > 99 ? '99+' : savedDigestItems.length}
-                </span>
-              )}
             </div>
-            <span className="text-xs tracking-tight">Saved</span>
+            <span className="text-xs tracking-tight">
+              Saved{savedDigestItems.length > 0 ? ` (${savedDigestItems.length > 99 ? '99+' : savedDigestItems.length})` : ''}
+            </span>
           </button>
 
           <button 
@@ -6156,12 +6210,11 @@ export default function App() {
                 type="button"
                 onClick={() => {
                   setShowStartupApiPrompt(false);
+                  setRequestedSettingsSection('listening-ai');
                   setActiveTab('settings');
                   setShowSetupWizard(false);
                   window.setTimeout(() => {
-                    const advanced = document.getElementById('advanced-configuration') as HTMLDetailsElement | null;
                     const provider = document.getElementById('provider-settings') as HTMLDetailsElement | null;
-                    if (advanced) advanced.open = true;
                     if (provider) {
                       provider.open = true;
                       provider.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -6528,6 +6581,7 @@ export default function App() {
                     type="button"
                     onClick={() => {
                       finishSetup();
+                      setRequestedSettingsSection('listening-ai');
                       setActiveTab('settings');
                     }}
                     className="w-full px-4 py-2 rounded-xl bg-surface border border-line text-xs font-medium text-ink-soft hover:text-ink transition"

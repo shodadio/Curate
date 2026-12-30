@@ -4,6 +4,7 @@ import {
   type MouseEvent,
   type SetStateAction,
   type SyntheticEvent,
+  useState,
 } from 'react';
 import {
   AlertCircle, Check, Download, ExternalLink, Globe, Plus, RefreshCw, Search, Sliders,
@@ -122,9 +123,10 @@ export function SourcesScreen({
   standfirst,
 }: SourcesScreenProps) {
   const {
-    query, setQuery, visibleCount, setVisibleCount, expandedIds, setExpandedIds,
+    query, setQuery, sectionFilter, setSectionFilter, visibleCount, setVisibleCount, expandedIds, setExpandedIds,
     sections, filteredSections, failedSources,
   } = useSourcesScreen(sources);
+  const [showDiscover, setShowDiscover] = useState(hasSearchedSources || Boolean(discoverQuery.trim()));
   return (
         <div className="-mt-6 sm:-mt-8 space-y-8 animate-fade-in">
           <div className="flex flex-wrap items-center justify-between gap-4 pb-4">
@@ -141,18 +143,27 @@ export function SourcesScreen({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 onClick={openAddSourceModal}
-                className="px-3 py-1.5 text-xs rounded-xl bg-ink text-paper font-semibold hover:bg-ink-hover transition flex items-center gap-1.5"
+                className="min-h-11 px-3.5 text-xs rounded-xl bg-ink text-paper font-semibold hover:bg-ink-hover transition flex items-center gap-1.5"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Add Source</span>
+                <span>Add source</span>
               </button>
               <button
                 onClick={openImportModal}
                 title="Add many sources at once from an OPML export file"
-                className="px-3 py-1.5 text-xs font-medium rounded-xl bg-surface border border-line text-ink-muted hover:text-ink-soft transition flex items-center gap-1.5"
+                className="min-h-11 px-3.5 text-xs font-medium rounded-xl bg-surface border border-line-strong text-ink-soft hover:text-ink hover:border-ink transition flex items-center gap-1.5"
               >
                 <Upload className="w-3.5 h-3.5" />
                 <span>Import OPML</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowDiscover(open => !open)}
+                aria-expanded={showDiscover}
+                className="min-h-11 px-2.5 text-xs font-medium text-ink-soft transition hover:text-ink flex items-center gap-1.5"
+              >
+                <Search className="w-3.5 h-3.5" />
+                <span>{showDiscover ? 'Hide source search' : 'Find new sources'}</span>
               </button>
             </div>
           </div>
@@ -272,7 +283,7 @@ export function SourcesScreen({
                         </div>
                       </div>
                       <p className="text-xs leading-relaxed text-ink-soft">{failure.summary}</p>
-                      <p className={`text-[11px] leading-relaxed ${failure.likelyDead ? 'text-ink' : 'text-ink-muted'}`}>
+                      <p className={`text-[12px] leading-relaxed ${failure.likelyDead ? 'text-ink' : 'text-ink-muted'}`}>
                         {failure.likelyDead ? `This looks closed or inactive. ${failure.suggestion}` : failure.suggestion}
                       </p>
                     </li>
@@ -287,7 +298,8 @@ export function SourcesScreen({
               no rule of its own; this section takes the pair only when the failed list
               separates it from that heading. Directly under the heading it is pulled up
               instead, so the search sits close to the rule it belongs to. */}
-          <section className={`space-y-4 pt-5 ${failedSources.length > 0 ? 'paper-rule' : '-mt-6'}`}>
+          {showDiscover && (
+          <section className={`space-y-4 pt-5 ${failedSources.length > 0 ? 'paper-rule' : ''}`}>
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3 className="text-sm font-semibold text-ink-soft flex items-center gap-2">
@@ -316,7 +328,7 @@ Search for writers, publications, or topics. Curator checks whether each result 
                   type="text"
                   value={discoverQuery}
                   onChange={e => setDiscoverQuery(e.target.value)}
-                  placeholder="Search writers, publications, or topics"
+                  placeholder="Writers, publications, topics"
                   aria-label="Search writers, publications, or topics"
                   className="w-full rounded-xl bg-paper border border-line pl-10 pr-10 py-2.5 text-xs text-ink placeholder:text-ink-placeholder focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber/50 focus-visible:ring-offset-2 focus-visible:ring-offset-paper focus:border-amber"
                 />
@@ -336,7 +348,7 @@ Search for writers, publications, or topics. Curator checks whether each result 
                 onClick={isDiscovering ? stopDiscoverSources : undefined}
                 disabled={!isDiscovering && !discoverQuery.trim()}
                 aria-label={isDiscovering ? 'Stop source discovery search' : undefined}
-                className="px-4 py-2.5 text-xs font-semibold rounded-xl bg-ink text-paper hover:bg-ink-hover transition disabled:opacity-50 whitespace-nowrap shrink-0 flex items-center justify-center gap-1.5"
+                className="min-h-11 px-4 py-2.5 text-xs font-semibold rounded-xl border border-transparent bg-ink text-paper hover:bg-ink-hover transition disabled:bg-surface disabled:text-ink-muted disabled:border-line-strong disabled:opacity-100 whitespace-nowrap shrink-0 flex items-center justify-center gap-1.5"
               >
                 {isDiscovering ? (
                   <>
@@ -517,6 +529,7 @@ Search for writers, publications, or topics. Curator checks whether each result 
               </div>
             )}
           </section>
+          )}
 
           <div className="relative">
             <Search className="w-4 h-4 text-ink-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -524,11 +537,32 @@ Search for writers, publications, or topics. Curator checks whether each result 
               type="search"
               value={query}
               onChange={e => setQuery(e.target.value)}
-              placeholder="Search your sources"
+              placeholder="Search your library"
               aria-label="Search sources by name, feed URL, folder, or category"
               className="w-full rounded-xl bg-paper border border-line pl-10 pr-3 py-3 text-sm text-ink placeholder:text-ink-placeholder focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber/50 focus-visible:ring-offset-2 focus-visible:ring-offset-paper focus:border-amber"
             />
           </div>
+
+          {!query.trim() && Object.keys(sections).length > 1 && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <label htmlFor="source-section-filter" className="text-xs font-medium text-ink-muted">
+                Section
+              </label>
+              <select
+                id="source-section-filter"
+                value={sectionFilter}
+                onChange={event => setSectionFilter(event.target.value)}
+                className="min-w-0 max-w-full flex-1 rounded-xl border border-line bg-paper px-3 py-2 text-xs text-ink-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber/50 focus-visible:ring-offset-2 focus-visible:ring-offset-paper focus:border-amber"
+              >
+                <option value="all">All sections ({sources.length})</option>
+                {Object.entries(sections)
+                  .sort(([left], [right]) => left.localeCompare(right))
+                  .map(([section, rows]) => (
+                    <option key={section} value={section}>{section} ({rows.length})</option>
+                  ))}
+              </select>
+            </div>
+          )}
 
           <div className="space-y-6">
             {(() => {
@@ -623,7 +657,7 @@ Search for writers, publications, or topics. Curator checks whether each result 
                             )}
                           />
                         ) : (
-                          <p className="text-xs text-ink-faint">
+                          <p className="text-xs text-ink-muted">
                             {src.descriptionFetchFailed ? (
                               <>
                                 <span className="text-ink">Could not load this site description.</span>{' '}
@@ -641,7 +675,7 @@ Search for writers, publications, or topics. Curator checks whether each result 
                           </p>
                         )}
                       </div>
-                      <div className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 pl-[46px] text-[11px] text-ink-muted">
+                      <div className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 pl-[46px] text-[12px] text-ink-muted">
                         <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${src.lastSyncedAt ? 'bg-ink' : 'bg-ink-placeholder'}`} />
                         <span>
                           {src.lastSyncedAt ? formatSyncTime(src.lastSyncedAt) : 'Not synced yet'}
@@ -672,7 +706,7 @@ Search for writers, publications, or topics. Curator checks whether each result 
                           aria-label={`Edit categories for ${src.title}`}
                           title="Edit categories"
                           className={`inline-flex items-center gap-1 transition ${
-                            categoryEditorSourceId === src.id ? 'text-ink' : 'text-ink-faint hover:text-ink'
+                            categoryEditorSourceId === src.id ? 'text-ink' : 'text-ink-muted hover:text-ink'
                           }`}
                         >
                           <Sliders className="h-3 w-3 shrink-0" />

@@ -46,7 +46,7 @@ export function StoryActions({
         target="_blank"
         rel="noopener noreferrer"
         onClick={onOriginal}
-        className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full bg-ink/[0.06] text-xs font-medium text-ink-soft transition-colors hover:bg-ink/10 hover:text-ink sm:min-w-0 sm:justify-start sm:bg-transparent sm:px-1 sm:text-ink-muted sm:hover:bg-ink/5"
+        className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full text-xs font-medium text-ink-muted transition-colors hover:bg-ink/[0.06] hover:text-ink sm:min-w-0 sm:justify-start sm:px-1"
         title={`Read the original on ${source}`}
         aria-label={`Read original on ${source}`}
       >
@@ -58,8 +58,8 @@ export function StoryActions({
         type="button"
         onClick={(event) => { event.stopPropagation(); onSave(); }}
         aria-pressed={isSaved}
-        className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full text-xs font-medium transition-colors hover:bg-ink/10 hover:text-ink sm:min-w-0 sm:justify-start sm:px-1 ${
-          isSaved ? 'bg-ink/15 text-ink sm:bg-transparent' : 'bg-ink/[0.06] text-ink-soft sm:bg-transparent sm:text-ink-muted sm:hover:bg-ink/5'
+        className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full text-xs font-medium transition-colors hover:bg-ink/[0.06] hover:text-ink sm:min-w-0 sm:justify-start sm:px-1 ${
+          isSaved ? 'bg-ink/[0.08] text-ink' : 'text-ink-muted'
         }`}
         title={isSaved ? 'Remove from saved' : 'Save for later'}
         aria-label={isSaved ? `Remove "${title}" from saved` : `Save "${title}" for later`}

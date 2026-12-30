@@ -79,6 +79,7 @@ export interface LibraryStreamOptions<T> {
   sourceTitle?: string;
   batchSize?: number;
   fetchImpl?: typeof fetch;
+  signal?: AbortSignal;
   // Each slice as it lands, already merged and newest first, so the page can fill in while the
   // rest of the library is still being read.
   onBatch?: (articles: T[], info: { readFeeds: number; done: boolean }) => void;
@@ -107,7 +108,7 @@ export async function fetchLibraryStream<T extends { id?: unknown }>(
       ...buildFeedStreamRequest(options.sourceTitle || 'all', sources),
       feedOffset: offset,
       feedLimit: batchSize,
-    }, { fetchImpl });
+    }, { fetchImpl, signal: options.signal });
     const batch = readFeedStreamArticles<T>(response.data);
     if (response.status < 200 || response.status >= 300 || !batch) {
       // A later slice that fails leaves the stories already read on screen: a partial stream is

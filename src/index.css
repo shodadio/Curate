@@ -404,8 +404,17 @@ body {
 }
 
 .reader-header {
-  background-color: color-mix(in srgb, var(--reader-bg) 94%, transparent);
+  background-color: var(--reader-bg);
   border-color: var(--reader-line);
+  transition: transform 180ms ease, opacity 180ms ease;
+}
+
+/* While reading down a long piece the controls slide away; an upward scroll, a tap near the
+   top, or keyboard focus brings them back without disturbing the article's position. */
+.reader-header-receded {
+  transform: translateY(-100%);
+  opacity: 0;
+  pointer-events: none;
 }
 
 .reader-ink { color: var(--reader-ink); }
@@ -622,8 +631,10 @@ body {
 /* The curator's line is an aside, not a card: a hairline above, then a label and a sentence
    in the same ink as the page. */
 .reader-note {
-  padding-top: 1.1rem;
-  border-top: 1px solid var(--reader-line);
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--reader-line);
+  background-color: var(--reader-panel);
+  border-radius: 2px;
 }
 
 /* A video the piece carries. It keeps the article's measure and its corners, so a player reads
@@ -737,9 +748,6 @@ body {
 }
 
 .reader-video-open:hover { color: var(--reader-accent); }
-
-.reader-listen-trigger { color: var(--reader-accent); }
-.reader-listen-trigger:hover { color: var(--reader-ink); }
 
 /* The paragraph rule gives each thought its own block without the eye losing the previous one. */
 .reader-body {

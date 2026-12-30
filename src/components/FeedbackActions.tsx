@@ -17,7 +17,7 @@ export function FeedbackActions({ isMore, isLess, onMore, onLess, tone = 'defaul
   // the eye reads, so the vote sits beside Save instead of forming a second row of buttons.
   const stateClasses = (selected: boolean) => onReader
     ? selected ? 'reader-feedback-on' : 'reader-dim-button'
-    : selected ? 'text-ink' : 'text-ink-muted hover:text-ink';
+    : selected ? 'bg-ink/[0.08] text-ink' : 'text-ink-muted hover:bg-ink/[0.06] hover:text-ink';
   const iconClass = (selected: boolean) => `h-4 w-4 ${selected ? 'fill-current' : ''}`;
 
   return (
